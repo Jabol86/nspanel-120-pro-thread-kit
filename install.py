@@ -31,6 +31,7 @@ PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 STAGES = ["Check", "Probe", "Flash", "Join", "Sensors", "All"]
 REMOTE_TMP = "/data/local/tmp"
 TOOLS_APP = "com.seaky.nspanelpro.tools"
+SENSOR_DIR = "/data/local/nspanel_light"
 
 ADB = ""          # "<ip>:5555", set in main()
 PANEL_IP = ""
@@ -182,6 +183,27 @@ def prepare_bridge():
     # Sonoff Zigbee daemon. If the app is already removed (debloated panel), the command just reports an error.
     adb_sh(f"pm disable-user --user 0 {TOOLS_APP}")
     adb_su(f"sh {REMOTE_TMP}/stop_sonoff_now.sh")
+    # If the sensor/status daemon is installed, keep it away from the radio port while we talk to the radio.
+    # The file is removed again only after the Thread firmware is confirmed running (see release_uart).
+    if adb_su(f"[ -d {SENSOR_DIR} ] && touch {SENSOR_DIR}/no_uart && echo held").endswith("held"):
+        time.sleep(8)  # let a status cycle that may be running finish
+
+
+def release_uart():
+    adb_su(f"rm -f {SENSOR_DIR}/no_uart")
+
+
+def enter_bootloader():
+    """Put the radio into the Gecko bootloader and return the bootloader menu text."""
+    run_py("probe_host.py", "enter")          # factory Zigbee firmware (EZSP); an error here is OK
+    menu = run_py("xm.py", "menu")
+    if re.search(r"Gecko Bootloader v1\.12", menu):
+        return menu
+    say("No bootloader menu yet. Trying the OpenThread CLI command 'reset bootloader' "
+        "(works when the radio already runs the Thread firmware)...")
+    run_py("cli.py", "reset bootloader")
+    time.sleep(3)
+    return run_py("xm.py", "menu")
 
 
 def cleanup_panel():
@@ -225,9 +247,8 @@ def stage_probe():
         "The probe will temporarily stop the panel's Zigbee (stock tools app + Sonoff daemon) and briefly put the\n"
         "radio into bootloader mode. If the probe fails, Zigbee comes back after: adb pm enable ... and a reboot of the panel.")
     prepare_bridge()
-    say("Entering the radio bootloader (EZSP -> launchStandaloneBootloader)...")
-    run_py("probe_host.py", "enter")          # an error is OK when the radio is already in the bootloader
-    menu = run_py("xm.py", "menu")
+    say("Entering the radio bootloader...")
+    menu = enter_bootloader()
     if not re.search(r"Gecko Bootloader v1\.12", menu):
         cleanup_panel()
         die("the bootloader is not Gecko Bootloader v1.12.x - DO NOT FLASH the firmware. Bootloader reply shown above.\n" + recover_hint())
@@ -262,8 +283,7 @@ def stage_flash():
     menu = run_py("xm.py", "menu")
     if not re.search(r"Gecko Bootloader v1\.12", menu):
         say("The radio is not in the bootloader - trying to enter it...")
-        run_py("probe_host.py", "enter")
-        menu = run_py("xm.py", "menu")
+        menu = enter_bootloader()
         if not re.search(r"Gecko Bootloader v1\.12", menu):
             cleanup_panel()
             die("could not enter bootloader v1.12, nothing was flashed")
@@ -276,6 +296,7 @@ def stage_flash():
         cleanup_panel()
         die("the radio does not answer as OpenThread after flashing. Run --stage Flash again.")
     say("Firmware is running (OpenThread CLI answers).", "green")
+    release_uart()
     say("Permanently disabling the Sonoff Zigbee daemon (backup: run.sh.nspanel-orig)...")
     adb_push(KIT / "panel" / "disable_sonoff_zstack.sh", f"{REMOTE_TMP}/disable_sonoff_zstack.sh")
     say(adb_su(f"sh {REMOTE_TMP}/disable_sonoff_zstack.sh"))
