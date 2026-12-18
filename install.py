@@ -256,7 +256,7 @@ def stage_check():
 
 
 def stage_probe():
-    step("Radio pin probe (safe)")
+    step("Radio pin probe")
     ensure_tools()
     connect_panel()
     confirm_typed("PROBE",
