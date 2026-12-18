@@ -8,11 +8,11 @@ and adds MQTT sensors for Home Assistant to the panel: light, proximity and diag
 ## ⚠️ Warning: this code is not safe and not fully tested
 
 - **The code was written by the author with AI help** (Claude, Anthropic): the author built and tested it on their own panels, and the AI helped write it. A large part of the scripts and the documentation was produced with AI involvement. It has had no independent review or audit.
-- **`install.ps1` has not been tested end to end** on a live panel. The individual steps were run by hand on four panels, but the script as a whole was not.
+- **`install.py` has not been tested end to end** on a live panel. The individual steps were run by hand on four panels. Of the installer itself, only the read-only `Check` stage was run against a live panel (on Windows); the other stages were only exercised with a simulated `adb`.
 - **There is no warranty.** Everything is provided "as is", at your sole risk. The author and the AI are not responsible for damaged hardware, lost data, a lost warranty or a broken network.
 - **You can brick the panel.** Flashing the radio firmware, changing `/vendor` and installing an autostart are changes to the system. A mistake can leave the radio unreachable, and without access to the reset/SWD lines recovery can be impossible. Before you start, save the state of the panel and have a fallback plan.
 - **The code does risky things by design:** it disables the Sonoff stack, uses `su`, works over ADB without authentication (port 5555) and stores the broker credentials in a file on the panel.
-- **Do not run anything you have not read.** Read the scripts (`install.ps1`, `panel/*.sh`, `tools/*.py`) and check the sums in `firmware/SHA256SUMS.txt` before you flash anything. The firmware is a binary that is hard to verify; see "Build the firmware yourself" below if you want certainty.
+- **Do not run anything you have not read.** Read the scripts (`install.py`, `panel/*.sh`, `tools/*.py`) and check the sums in `firmware/SHA256SUMS.txt` before you flash anything. The firmware is a binary that is hard to verify; see "Build the firmware yourself" below if you want certainty.
 - Do not use this on a panel you depend on (alarm, heating) until you have checked the behaviour on a test panel.
 - This project is not affiliated with Sonoff/ITEAD, Silicon Labs or Nabu Casa. Names belong to their owners.
 
@@ -35,7 +35,7 @@ The kit **requires root on the panel** and does not provide it. Without root you
 - After the conversion always check that `su` still works (see below).
 - Check by hand before you start:
 
-```powershell
+```
 adb connect <IP>:5555
 adb -s <IP>:5555 shell su -c id
 ```
@@ -45,25 +45,24 @@ adb -s <IP>:5555 shell su -c id
 
 ## Requirements
 
-- Windows with PowerShell, `adb` in PATH (Android platform-tools), Python 3.10+ in PATH.
-- **Linux/macOS are not supported by `install.ps1`** (it uses Windows paths and Windows PowerShell features, and was only run on Windows). The parts in `tools/*.py` and `panel/*.sh` do not depend on the OS, so the same steps can be done by hand there (use `install.ps1` as the step-by-step reference), but that route is untested. A portable installer (bash/Python) would be a welcome contribution.
+- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.10+ in PATH. The installer is plain Python and is meant to work on all three; it was only run on Windows, so Linux/macOS are untested.
 - A debloated panel (see the section on root). For the light and proximity sensors, an app that uses them must be running on the panel (otherwise Android does not report their readings).
 - The panel in the same network, ADB over the network: `adb connect <IP>:5555` must work.
 - Home Assistant with the Thread integration (to get the dataset) and an MQTT broker (for the sensors).
 
 ## Usage
 
-Run from the kit folder. `<IP>` is the address of your panel. (`install.ps1` is a PowerShell script; `-ExecutionPolicy Bypass` is needed because Windows blocks `.ps1` scripts by default.)
+Run from the kit folder. `<IP>` is the address of your panel. Use `python` (Windows) or `python3` (Linux/macOS).
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Check
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Probe
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Flash
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Join
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Sensors
+```
+python install.py --panel-ip <IP> --stage Check
+python install.py --panel-ip <IP> --stage Probe
+python install.py --panel-ip <IP> --stage Flash
+python install.py --panel-ip <IP> --stage Join
+python install.py --panel-ip <IP> --stage Sensors
 ```
 
-`-Stage All` does everything in order, but it is better to go stage by stage and look at the result of each.
+`--stage All` does everything in order, but it is better to go stage by stage and look at the result of each.
 
 | Stage | What it does | Permanent change? |
 |---|---|---|
@@ -106,7 +105,7 @@ If you are going to flash the radio again, create the file `/data/local/nspanel_
 
 | Path | Purpose |
 |---|---|
-| `install.ps1` | the staged installer |
+| `install.py` | the staged installer (cross-platform) |
 | `firmware/` | Thread firmware (`nspanel_ot_ftd_v2_flash.gbl`), pin probe, SHA256 sums |
 | `tools/` | UART→TCP bridge, XMODEM, OpenThread CLI console, GBL tools |
 | `panel/` | scripts that run on the panel (disabling the Sonoff stack, sensor daemons, autostart) |
@@ -144,7 +143,7 @@ ADB over the network on the panel is open without authentication (this is the re
 
 ## Status of the kit
 
-The probe, flashing and Thread-joining steps are based on a procedure tested by hand. `install.ps1`, which automates them,
+The probe, flashing and Thread-joining steps are based on a procedure tested by hand. `install.py`, which automates them,
 **has not been tested end to end on a panel yet**. Treat the first run with care and watch the result of every stage.
 
 ## License and credit
