@@ -8,7 +8,7 @@ and adds MQTT sensors for Home Assistant to the panel: light, proximity and diag
 ## ⚠️ Warning: this code is not safe and not fully tested
 
 - **The code was written by the author with AI help** (Claude, Anthropic): the author built and tested it on their own panels, and the AI helped write it. A large part of the scripts and the documentation was produced with AI involvement. It has had no independent review or audit.
-- **`install.py` has not been tested end to end** on a live panel. The individual steps were run by hand on four panels. Of the installer itself, only the read-only `Check` stage was run against a live panel (on Windows); the other stages were only exercised with a simulated `adb`.
+- **`install.py` is only lightly tested.** All stages (`Check`, `Probe`, `Flash`, `Join`, `Sensors`) were run once, end to end, on a single panel from Windows. That panel was **already converted** (its radio already ran the Thread firmware), so the case of a panel that still runs the factory Zigbee firmware was **not** tested through the installer; the same steps had been done by hand earlier on four panels. Linux and macOS were not tested at all.
 - **There is no warranty.** Everything is provided "as is", at your sole risk. The author and the AI are not responsible for damaged hardware, lost data, a lost warranty or a broken network.
 - **You can brick the panel.** Flashing the radio firmware, changing `/vendor` and installing an autostart are changes to the system. A mistake can leave the radio unreachable, and without access to the reset/SWD lines recovery can be impossible. Before you start, save the state of the panel and have a fallback plan.
 - **The code does risky things by design:** it disables the Sonoff stack, uses `su`, works over ADB without authentication (port 5555) and stores the broker credentials in a file on the panel.
@@ -143,8 +143,8 @@ ADB over the network on the panel is open without authentication (this is the re
 
 ## Status of the kit
 
-The probe, flashing and Thread-joining steps are based on a procedure tested by hand. `install.py`, which automates them,
-**has not been tested end to end on a panel yet**. Treat the first run with care and watch the result of every stage.
+The probe, flashing and Thread-joining steps are based on a procedure first done by hand on four panels. `install.py`, which automates them,
+was run end to end once, on one panel that already ran the Thread firmware (see the warning at the top). The path from a **factory Zigbee** radio (entering the bootloader through EZSP) is the part that has not been exercised through the installer. Treat the first run on a new panel with care and watch the result of every stage.
 
 ## License and credit
 
