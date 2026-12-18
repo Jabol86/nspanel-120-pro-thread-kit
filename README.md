@@ -8,7 +8,7 @@ and adds MQTT sensors for Home Assistant to the panel: light, proximity and diag
 ## ⚠️ Warning: this code is not safe and not fully tested
 
 - **The code was written by the author with AI help** (Claude, Anthropic): the author built and tested it on their own panels, and the AI helped write it. A large part of the scripts and the documentation was produced with AI involvement. It has had no independent review or audit.
-- **`install.py` is only lightly tested.** All stages (`Check`, `Probe`, `Flash`, `Join`, `Sensors`) were run once, end to end, on a single panel from Windows. That panel was **already converted** (its radio already ran the Thread firmware), so the case of a panel that still runs the factory Zigbee firmware was **not** tested through the installer; the same steps had been done by hand earlier on four panels. Linux and macOS were not tested at all.
+- **`install.py` is only lightly tested.** All stages (`Check`, `Probe`, `Flash`, `Join`, `Sensors`) were run once, end to end, on a single panel from Windows, followed by a reboot test (autostart, radio and sensors came back on their own). That panel was **already converted** (its radio already ran the Thread firmware), so the case of a panel that still runs the factory Zigbee firmware (entering the bootloader through EZSP) was **not** tested through the installer; the same steps had been done by hand earlier on four panels. On Linux (Debian, Python 3.11, in a container) only `Check`, the dependency install and read-only radio access were tested. macOS was not tested at all.
 - **There is no warranty.** Everything is provided "as is", at your sole risk. The author and the AI are not responsible for damaged hardware, lost data, a lost warranty or a broken network.
 - **You can brick the panel.** Flashing the radio firmware, changing `/vendor` and installing an autostart are changes to the system. A mistake can leave the radio unreachable, and without access to the reset/SWD lines recovery can be impossible. Before you start, save the state of the panel and have a fallback plan.
 - **The code does risky things by design:** it disables the Sonoff stack, uses `su`, works over ADB without authentication (port 5555) and stores the broker credentials in a file on the panel.
@@ -45,7 +45,7 @@ adb -s <IP>:5555 shell su -c id
 
 ## Requirements
 
-- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.11+ in PATH. On Debian/Ubuntu also `python3-venv`. On Windows run it from PowerShell, Command Prompt or Windows Terminal (not Git Bash/mintty, where hidden password input does not work). The installer is plain Python and is meant to work on all three; it was only run on Windows, so Linux/macOS are untested.
+- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.11+ in PATH. On Debian/Ubuntu also `python3-venv`. On Windows run it from PowerShell, Command Prompt or Windows Terminal (not Git Bash/mintty, where hidden password input does not work).
 - A debloated panel (see the section on root). For the light and proximity sensors, an app that uses them must be running on the panel (otherwise Android does not report their readings).
 - The panel in the same network, ADB over the network: `adb connect <IP>:5555` must work.
 - Home Assistant with the Thread integration (to get the dataset) and an MQTT broker (for the sensors).
@@ -91,7 +91,9 @@ They create a device "NSPanel <name>" in HA (MQTT discovery):
 - **Status** (diagnostic category): Thread role, neighbors, children, best RSSI, IP packet loss, Wi-Fi (RSSI, AP, channel), boot time, load, swap. Published with hysteresis so that the HA database is not flooded.
 
 The broker credentials go only to the file `/data/local/nspanel_light/cfg/mosquitto_pub` on the panel (mode 600). The script does not store them on the computer's disk.
-If you are going to flash the radio again, create the file `/data/local/nspanel_light/no_uart` on the panel so that the status daemon does not hold the radio port.
+While `Probe`, `Flash` and `Join` talk to the radio, the installer creates `/data/local/nspanel_light/no_uart` so that the status daemon leaves the radio port alone, and removes it once the Thread firmware is confirmed running. If you talk to the radio with your own tools, create that file yourself first.
+
+**Re-flashing an already converted panel** (for example with a newer firmware) works with the same `Probe` and `Flash` stages: the installer enters the bootloader with the OpenThread CLI command `reset bootloader`.
 
 ## What changes on the panel
 
