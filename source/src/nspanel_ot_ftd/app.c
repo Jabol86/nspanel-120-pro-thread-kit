@@ -26,6 +26,9 @@
  *    misrepresented as being the original software.
  * 3. This notice may not be removed or altered from any source distribution.
  *
+ * MODIFIED for the Sonoff NSPanel Pro Gen1 (this is not the original Silicon Labs
+ * file): added a boot-loop guard and the `nspguard` CLI command, see below.
+ *
  ******************************************************************************/
 
 // Define module name for Power Manager debuging feature.

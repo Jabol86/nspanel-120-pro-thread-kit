@@ -227,8 +227,9 @@ def cleanup_panel(release=False):
 
 
 def recover_hint():
-    return (f"If the radio still runs Zigbee and you want factory behaviour back: adb -s {ADB} shell pm enable "
-            f"{TOOLS_APP} (if that app is installed), then reboot the panel.")
+    return ("Nothing was uploaded, so the factory firmware is still on the radio. To get Zigbee back, power the panel "
+            "off and on (a software reboot does not reset the radio, it has no reset line)"
+            f" and, if the NSPanel Pro Tools app is installed, re-enable it: adb -s {ADB} shell pm enable {TOOLS_APP}")
 
 
 # ------------------------------------------------------------------ stages

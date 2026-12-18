@@ -1,3 +1,4 @@
+"""Print the records of a Gecko bootloader image (.gbl) and check its CRC. Usage: gblinfo.py <file.gbl>"""
 import struct, sys, zlib
 
 NAMES = {

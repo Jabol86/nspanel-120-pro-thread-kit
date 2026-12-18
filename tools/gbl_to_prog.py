@@ -1,4 +1,5 @@
-"""Rewrite ERASEPROG tags (0xFD0303FD) to classic PROG (0xFE0101FE) and fix the END CRC."""
+"""Rewrite ERASEPROG tags (0xFD0303FD) to classic PROG (0xFE0101FE) and fix the END CRC.
+Gecko Bootloader 1.12 only understands PROG. Usage: gbl_to_prog.py <in.gbl> <out.gbl>"""
 import struct, sys, zlib
 
 ERASEPROG, PROG, END = 0xFD0303FD, 0xFE0101FE, 0xFC0404FC
