@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Konczy stary most UART->TCP (nc/cat na /dev/ttyS5), zeby nie kradl bajtow nowemu polaczeniu.
+# Stops an old UART->TCP bridge (nc/cat on /dev/ttyS5) so it does not steal bytes from a new connection.
 for p in /proc/[0-9]*; do
   c=$(cat $p/cmdline 2>/dev/null | tr '\0' ' ')
   case "$c" in

@@ -1,7 +1,7 @@
-# Filtr czujnikow NSPanel: swiatlo (lx) i zblizenie (binarny) z jednego odczytu dumpsys.
-# Wejscie: wyjscie `dumpsys sensorservice` + linie "@@TICK <epoch> <HH:MM:SS>" (co 1-2 s).
-# Wyjscie: "PUB <lux> <powod>", "PRX <wartosc> <powod>", "LOG <tekst>".
-# Parametry (-v): REL MINLX JUMP HB SETTLE_PCT MINGAP  oraz  PRX_REL PRX_MIN PRX_GAP
+# NSPanel sensor filter: light (lx) and proximity (raw) from a single dumpsys reading.
+# Input: the output of `dumpsys sensorservice` + lines "@@TICK <epoch> <HH:MM:SS>" (every 1-2 s).
+# Output: "PUB <lux> <reason>", "PRX <value> <reason>", "LOG <text>".
+# Parameters (-v): REL MINLX JUMP HB SETTLE_PCT MINGAP  and  PRX_REL PRX_MIN PRX_GAP
 
 function abs(x) { return x < 0 ? -x : x }
 function med3(a, b, c) {
@@ -19,8 +19,8 @@ function ppub(v, why) {
   print "PRX " v " " why
   fflush()
 }
-# Zblizenie: surowa wartosc ABS_DISTANCE (najnowsze zdarzenie). Publikujemy tylko realna zmiane:
-# >= max(PRX_MIN, PRX_REL * ostatnia), nie czesciej niz co PRX_GAP s; plus tetno co HB s.
+# Proximity: raw ABS_DISTANCE value (latest event). Publish only a real change:
+# >= max(PRX_MIN, PRX_REL * last), not more often than every PRX_GAP s; plus a heartbeat every HB s.
 function prox(    v, d, thr) {
   if (pn == 0) return
   v = pnew
@@ -32,7 +32,7 @@ function prox(    v, d, thr) {
 function light(    m, age, diff, thr, big) {
   if (n == 0) return
   age = (nowd - wall + 86400) % 86400
-  if (age > 30) {                       # kiosk nie odbiera juz czujnika - dane stare
+  if (age > 30) {                       # no app is reading the sensor any more - data is stale
     if (!stale) { stale = 1; print "LOG stale-sensor"; fflush() }
     return
   }
@@ -43,10 +43,10 @@ function light(    m, age, diff, thr, big) {
   diff = abs(m - last)
   thr = REL * last; if (thr < MINLX) thr = MINLX
   if (diff >= thr) {
-    # nie czesciej niz co MINGAP s; ostatnia wartosc i tak pojdzie przy nastepnym uprawnionym ticku
+    # not more often than every MINGAP s; the latest value is sent on the next eligible tick anyway
     if (epoch - lastt < MINGAP) return
     big = (diff >= JUMP * (last > 10 ? last : 10))
-    # gwaltowny spadek prawie do zera (zaslonieta czujka) - czekamy 1 tik na potwierdzenie
+    # sudden drop to almost zero (sensor covered) - wait 1 tick for confirmation
     if (big && m < 0.1 * last && !confirm) { confirm = 1; return }
     confirm = 0
     pub(m, big ? "jump" : "change")
@@ -54,7 +54,7 @@ function light(    m, age, diff, thr, big) {
     return
   }
   confirm = 0
-  if (settle && epoch >= settle) {      # po duzym skoku - dosylamy wartosc ustalona
+  if (settle && epoch >= settle) {      # after a big jump - send the settled value
     settle = 0
     if (abs(m - last) >= 1 && abs(m - last) >= SETTLE_PCT * last) { pub(m, "settle"); return }
   }

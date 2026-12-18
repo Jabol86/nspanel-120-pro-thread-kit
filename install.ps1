@@ -1,14 +1,16 @@
-# NSPanel Pro Gen1 -> router Thread (OpenThread) + czujniki MQTT.   Szczegoly: README.md
+# NSPanel Pro Gen1 -> Thread router (OpenThread) + MQTT sensors.   Details: README.md
 #
-# Uzycie (PowerShell, na komputerze z adb i Pythonem 3.10+):
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP panelu> -Stage Check
-#   ... -Stage Probe      sonda pinow (bezpieczna, nic nie zmienia na stale)
-#   ... -Stage Flash      wgranie firmware Thread (po sondzie!)
-#   ... -Stage Join       dolaczenie do sieci Thread (potrzebny dataset TLV)
-#   ... -Stage Sensors    czujniki swiatla/zblizenia/statusu przez MQTT
-#   ... -Stage All        wszystko po kolei, z pytaniem przed kazdym etapem
+# Usage (PowerShell, on a computer with adb and Python 3.10+):
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <panel IP> -Stage Check
+#   ... -Stage Probe      pin probe (safe, changes nothing permanently)
+#   ... -Stage Flash      flash the Thread firmware (only after a successful probe!)
+#   ... -Stage Join       join the Thread network (needs the dataset TLV)
+#   ... -Stage Sensors    light / proximity / status sensors over MQTT
+#   ... -Stage All        everything in order, asking before each stage
 #
-# Zadne dane (IP, klucze, hasla) nie sa zapisane w paczce. Wszystko podajesz sam, w trakcie.
+# No personal data (IPs, keys, passwords) is stored in this package. You enter everything yourself, at run time.
+#
+# WARNING: experimental, written by the author with AI help, not fully tested. Read README.md first.
 param(
   [Parameter(Mandatory=$true)][string]$PanelIp,
   [ValidateSet("Check","Probe","Flash","Join","Sensors","All")][string]$Stage = "Check"
@@ -27,36 +29,38 @@ function Step($t) { Write-Host ""; Write-Host "=== $t ===" -ForegroundColor Cyan
 function Die($t)  { Write-Host ""; Write-Host "STOP: $t" -ForegroundColor Red; exit 1 }
 function Confirm-Typed($word, $what) {
   Write-Host ""; Write-Host $what -ForegroundColor Yellow
-  $a = Read-Host "Aby kontynuowac wpisz $word (cokolwiek innego przerywa)"
-  if ($a -ne $word) { Die "przerwano na Twoje zyczenie, nic dalej nie zmieniono" }
+  $a = Read-Host "To continue type $word (anything else aborts)"
+  if ($a -ne $word) { Die "aborted at your request, nothing further was changed" }
 }
-function Adb-Sh($cmd)   { (& adb -s $Adb shell $cmd 2>&1 | Out-String).Trim() }
-function Adb-Su($cmd)   { (& adb -s $Adb shell "su -c '$cmd'" 2>&1 | Out-String).Trim() }
-function Adb-Push($local, $remote) { & adb -s $Adb push $local $remote 2>&1 | Out-Null }
+# Native commands write to stderr in normal operation; do not let that abort the script (Windows PowerShell 5.1).
+function Adb-Sh($cmd)   { $ErrorActionPreference = "Continue"; (& adb -s $Adb shell $cmd 2>&1 | Out-String).Trim() }
+function Adb-Su($cmd)   { $ErrorActionPreference = "Continue"; (& adb -s $Adb shell "su -c '$cmd'" 2>&1 | Out-String).Trim() }
+function Adb-Push($local, $remote) { $ErrorActionPreference = "Continue"; & adb -s $Adb push $local $remote 2>&1 | Out-Null }
 function Slug($s) { return ($s.ToLower() -replace '[^a-z0-9_]','') }
 
 function Ensure-Tools {
-  if (-not (Get-Command adb -ErrorAction SilentlyContinue)) { Die "brak adb w PATH (Android platform-tools)" }
-  if (-not (Get-Command python -ErrorAction SilentlyContinue)) { Die "brak Pythona 3.10+ w PATH" }
+  if (-not (Get-Command adb -ErrorAction SilentlyContinue)) { Die "adb not found in PATH (Android platform-tools)" }
+  if (-not (Get-Command python -ErrorAction SilentlyContinue)) { Die "Python 3.10+ not found in PATH" }
   if (-not (Test-Path $Py)) {
-    Step "Tworze srodowisko Pythona (.venv) i instaluje narzedzia do bootloadera"
+    Step "Creating a Python environment (.venv) and installing the bootloader tools"
     & python -m venv $Venv
     & $Py -m pip install --quiet bellows==1.3.0 universal-silabs-flasher==1.3.0
-    if ($LASTEXITCODE -ne 0) { Die "pip nie zainstalowal bellows/universal-silabs-flasher" }
+    if ($LASTEXITCODE -ne 0) { Die "pip failed to install bellows / universal-silabs-flasher" }
   }
 }
 function Connect-Panel {
   for ($i=0; $i -lt 5; $i++) {
+    $ErrorActionPreference = "Continue"
     & adb connect $Adb 2>&1 | Out-Null; Start-Sleep 2
     if ((& adb -s $Adb get-state 2>$null) -match "device") { return }
   }
-  Die "nie moge polaczyc sie z $Adb (ADB przez siec: port 5555 musi byc otwarty)"
+  Die "cannot connect to $Adb (ADB over the network: port 5555 must be open)"
 }
 function Write-LF($path, $text) {
   [IO.File]::WriteAllText($path, ($text -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false))
 }
 
-# Jedno polaczenie TCP = jedno uruchomienie mostu na panelu, wiec przed kazdym poleceniem startujemy go od nowa.
+# One TCP connection = one run of the bridge on the panel, so the bridge is restarted before every command.
 function Start-Bridge {
   Adb-Su "sh /data/local/tmp/kill_bridge.sh" | Out-Null
   Start-Sleep 2
@@ -65,6 +69,7 @@ function Start-Bridge {
 }
 function Run-Py([string[]]$pyArgs) {
   Start-Bridge
+  $ErrorActionPreference = "Continue"
   $out = & $Py (Join-Path $Kit ("tools\" + $pyArgs[0])) @($pyArgs[1..($pyArgs.Length-1)]) 2>&1 | Out-String
   Write-Host $out
   return $out
@@ -73,129 +78,130 @@ function Prepare-Bridge {
   Adb-Push (Join-Path $Kit "tools\bridge_long.sh") "/data/local/tmp/bridge.sh"
   Adb-Push (Join-Path $Kit "panel\kill_bridge.sh") "/data/local/tmp/kill_bridge.sh"
   Adb-Push (Join-Path $Kit "panel\stop_sonoff_now.sh") "/data/local/tmp/stop_sonoff_now.sh"
-  # uwolnij port radia (tylko do restartu): NSPanel Tools i demon Zigbee Sonoff
+  # Free the radio port (until reboot): disable the stock tools app if it is still present, and stop the Sonoff Zigbee daemon.
+  # If the app is already removed (debloated panel), the command just reports an error and we carry on.
   Adb-Sh "pm disable-user --user 0 com.seaky.nspanelpro.tools" | Out-Null
   Adb-Su "sh /data/local/tmp/stop_sonoff_now.sh" | Out-Null
 }
 function Cleanup-Panel {
   Adb-Su "sh /data/local/tmp/kill_bridge.sh; rm -f /data/local/tmp/bridge.sh /data/local/tmp/kill_bridge.sh /data/local/tmp/stop_sonoff_now.sh" | Out-Null
 }
-$RecoverHint = "Jesli radio nadal ma Zigbee i chcesz wrocic do fabrycznego dzialania: adb -s $Adb shell pm enable com.seaky.nspanelpro.tools, potem restart panelu."
+$RecoverHint = "If the radio still runs Zigbee and you want factory behaviour back: adb -s $Adb shell pm enable com.seaky.nspanelpro.tools (if that app is installed), then reboot the panel."
 
 # ---------------------------------------------------------------- Check
 function Stage-Check {
-  Step "Kontrola panelu (nic nie zmienia)"
+  Step "Panel check (changes nothing)"
   Connect-Panel
-  Say ("Model/platforma : " + (Adb-Sh "getprop ro.product.model") + " / " + (Adb-Sh "getprop ro.board.platform") + " / Android " + (Adb-Sh "getprop ro.build.version.release"))
+  Say ("Model/platform  : " + (Adb-Sh "getprop ro.product.model") + " / " + (Adb-Sh "getprop ro.board.platform") + " / Android " + (Adb-Sh "getprop ro.build.version.release"))
   $id = Adb-Su "id -u"
-  if ($id -ne "0") { Die "brak roota (su). To narzedzie wymaga panelu z dzialajacym su (userdebug)." }
-  Say "Root           : OK"
-  if (-not ((Adb-Sh "ls /dev/ttyS5 2>&1") -match "/dev/ttyS5$")) { Die "brak /dev/ttyS5 - to nie wyglada na NSPanel Pro Gen1" }
-  Say "Port radia     : /dev/ttyS5 OK"
-  if (-not ((Adb-Su "ls /vendor/bin/siliconlabs_host/run.sh 2>&1") -match "run.sh$")) { Die "brak /vendor/bin/siliconlabs_host/run.sh - nie znaleziono stosu Sonoff, nie ten sprzet" }
-  Say "Stos Sonoff    : znaleziony"
+  if ($id -ne "0") { Die "no root (su). This tool needs a panel with working su (userdebug)." }
+  Say "Root            : OK"
+  if (-not ((Adb-Sh "ls /dev/ttyS5 2>&1") -match "/dev/ttyS5$")) { Die "/dev/ttyS5 not found - this does not look like an NSPanel Pro Gen1" }
+  Say "Radio port      : /dev/ttyS5 OK"
+  if (-not ((Adb-Su "ls /vendor/bin/siliconlabs_host/run.sh 2>&1") -match "run.sh$")) { Die "/vendor/bin/siliconlabs_host/run.sh not found - Sonoff stack not found, wrong hardware" }
+  Say "Sonoff stack    : found"
   $sens = Adb-Sh "dumpsys sensorservice | grep -c 'Light sensor: last'"
-  Say ("Czujnik swiatla w Androidzie: " + $(if ($sens -ge 1) {"widoczny"} else {"NIEWIDOCZNY (kiosk musi go uzywac, inaczej etap Sensors nie dziala)"}))
+  Say ("Light sensor in Android: " + $(if ($sens -ge 1) {"visible"} else {"NOT VISIBLE (an app on the panel must use it, otherwise the Sensors stage will not work)"}))
   Say ""
-  Say "Kontrola zakonczona. Nastepny krok: -Stage Probe"
+  Say "Check finished. Next step: -Stage Probe"
 }
 
 # ---------------------------------------------------------------- Probe
 function Stage-Probe {
-  Step "Sonda pinow radia (bezpieczna)"
+  Step "Radio pin probe (safe)"
   Ensure-Tools; Connect-Panel
-  Confirm-Typed "SONDA" ("Sonda wylaczy na czas testu Zigbee panelu (NSPanel Tools + demon Sonoff) i na chwile wprowadzi radio w tryb bootloadera.`nJesli sonda sie nie powiedzie, Zigbee wroci po: adb pm enable ... i restarcie panelu.")
+  Confirm-Typed "PROBE" ("The probe will temporarily stop the panel's Zigbee (stock tools app + Sonoff daemon) and briefly put the radio into bootloader mode.`nIf the probe fails, Zigbee comes back after: adb pm enable ... and a reboot of the panel.")
   Prepare-Bridge
-  Say "Wchodze do bootloadera radia (EZSP -> launchStandaloneBootloader)..."
-  Run-Py @("probe_host.py","enter") | Out-Null     # blad jest OK, gdy radio juz jest w bootloaderze
+  Say "Entering the radio bootloader (EZSP -> launchStandaloneBootloader)..."
+  Run-Py @("probe_host.py","enter") | Out-Null     # an error is OK when the radio is already in the bootloader
   $menu = Run-Py @("xm.py","menu")
-  if ($menu -notmatch "Gecko Bootloader v1\.12") { Cleanup-Panel; Die "bootloader to nie Gecko Bootloader v1.12.x - NIE WGRYWAJ firmware. Odpowiedz bootloadera pokazana wyzej.`n$RecoverHint" }
-  Say "Bootloader: Gecko Bootloader v1.12 - zgodny."
-  Say "Wgrywam sonde pinow..."
+  if ($menu -notmatch "Gecko Bootloader v1\.12") { Cleanup-Panel; Die "the bootloader is not Gecko Bootloader v1.12.x - DO NOT FLASH the firmware. Bootloader reply shown above.`n$RecoverHint" }
+  Say "Bootloader: Gecko Bootloader v1.12 - compatible."
+  Say "Uploading the pin probe..."
   $up = Run-Py @("xm.py","upload",(Join-Path $Kit "firmware\nspanel_probe_flash.gbl"))
-  if ($up -notmatch "AFTER EOT") { Cleanup-Panel; Die "wgranie sondy sie nie powiodlo (patrz wyzej)" }
-  Say "Uruchamiam sonde i nasluchuje (do ~90 s)..."
+  if ($up -notmatch "AFTER EOT") { Cleanup-Panel; Die "probe upload failed (see above)" }
+  Say "Running the probe and listening (up to ~90 s)..."
   $res = Run-Py @("probe_host.py","runlisten")
   if ($res -match "NSPROBE OK RX=PD0 TX=PD1") {
-    Say ""; Say "WYNIK SONDY: piny zgodne (RX=PD0, TX=PD1). Mozna wgrac firmware Thread." -ForegroundColor Green
+    Say ""; Say "PROBE RESULT: pins match (RX=PD0, TX=PD1). You can flash the Thread firmware." -ForegroundColor Green
     Run-Py @("xm.py","menu") | Out-Null
   } else {
     Run-Py @("xm.py","menu") | Out-Null
     Cleanup-Panel
-    Die "SONDA NIE POTWIERDZILA pinow RX=PD0/TX=PD1. NIE WGRYWAJ firmware Thread: przy zlych pinach radio zamilknie i nie wroci. Zglos wynik (sekcja RESULT wyzej) i model panelu.`n$RecoverHint"
+    Die "THE PROBE DID NOT CONFIRM pins RX=PD0/TX=PD1. DO NOT FLASH the Thread firmware: with wrong pins the radio goes silent and cannot be recovered. Report the result (RESULT section above) and the panel model.`n$RecoverHint"
   }
   Cleanup-Panel
 }
 
 # ---------------------------------------------------------------- Flash
 function Stage-Flash {
-  Step "Wgranie firmware Thread"
+  Step "Flashing the Thread firmware"
   Ensure-Tools; Connect-Panel
-  Confirm-Typed "WGRAJ" "Wgram firmware OpenThread na radio MG21. Dzialaj tylko po udanej sondzie, na panelu Gen1. Przerwanie zasilania w trakcie moze wymagac ponownego wgrania."
+  Confirm-Typed "FLASH" "This flashes the OpenThread firmware to the MG21 radio. Do it only after a successful probe, on a Gen1 panel. A power loss during flashing may require flashing again."
   Prepare-Bridge
   $menu = Run-Py @("xm.py","menu")
   if ($menu -notmatch "Gecko Bootloader v1\.12") {
-    Say "Radio nie jest w bootloaderze - probuje do niego wejsc..."
+    Say "The radio is not in the bootloader - trying to enter it..."
     Run-Py @("probe_host.py","enter") | Out-Null
     $menu = Run-Py @("xm.py","menu")
-    if ($menu -notmatch "Gecko Bootloader v1\.12") { Cleanup-Panel; Die "nie udalo sie wejsc do bootloadera v1.12, nic nie wgrano" }
+    if ($menu -notmatch "Gecko Bootloader v1\.12") { Cleanup-Panel; Die "could not enter bootloader v1.12, nothing was flashed" }
   }
   $up = Run-Py @("xm.py","upload",(Join-Path $Kit "firmware\nspanel_ot_ftd_v2_flash.gbl"))
-  if ($up -notmatch "AFTER EOT") { Cleanup-Panel; Die "wgranie nie zakonczylo sie powodzeniem. Radio zostaje w bootloaderze - uruchom -Stage Flash ponownie." }
+  if ($up -notmatch "AFTER EOT") { Cleanup-Panel; Die "flashing did not finish successfully. The radio stays in the bootloader - run -Stage Flash again." }
   $cli = Run-Py @("cli.py","--run","version","nspguard","state")
-  if ($cli -notmatch "OpenThread") { Cleanup-Panel; Die "radio nie odpowiada jak OpenThread po wgraniu. Uruchom -Stage Flash ponownie." }
-  Say "Firmware dziala (OpenThread CLI odpowiada)." -ForegroundColor Green
-  Say "Wylaczam na stale demon Zigbee Sonoff (kopia: run.sh.nspanel-orig)..."
+  if ($cli -notmatch "OpenThread") { Cleanup-Panel; Die "the radio does not answer as OpenThread after flashing. Run -Stage Flash again." }
+  Say "Firmware is running (OpenThread CLI answers)." -ForegroundColor Green
+  Say "Permanently disabling the Sonoff Zigbee daemon (backup: run.sh.nspanel-orig)..."
   Adb-Push (Join-Path $Kit "panel\disable_sonoff_zstack.sh") "/data/local/tmp/disable_sonoff_zstack.sh"
   Say (Adb-Su "sh /data/local/tmp/disable_sonoff_zstack.sh")
   Adb-Su "rm -f /data/local/tmp/disable_sonoff_zstack.sh" | Out-Null
   Cleanup-Panel
-  Say "Nastepny krok: -Stage Join"
+  Say "Next step: -Stage Join"
 }
 
 # ---------------------------------------------------------------- Join
 function Stage-Join {
-  Step "Dolaczenie do sieci Thread"
+  Step "Joining the Thread network"
   Ensure-Tools; Connect-Panel
-  Say "Potrzebny jest aktywny dataset Thread (TLV) Twojej sieci."
-  Say "W Home Assistant: Ustawienia -> Urzadzenia i uslugi -> Thread -> Twoja siec -> 'Pokaz dane uwierzytelniajace' (lub kopiowanie TLV)."
-  Say "TLV zawiera klucz sieci. Nie jest nigdzie zapisywany, tylko wysylany do radia."
-  $sec = Read-Host "Wklej dataset TLV (hex)" -AsSecureString
+  Say "You need the active Thread dataset (TLV) of your network."
+  Say "In Home Assistant: Settings -> Devices & services -> Thread -> your network -> show credentials (or copy the TLV)."
+  Say "The TLV contains the network key. It is not stored anywhere, only sent to the radio."
+  $sec = Read-Host "Paste the dataset TLV (hex)" -AsSecureString
   $tlv = [System.Net.NetworkCredential]::new("", $sec).Password.Trim()
-  if ($tlv -notmatch '^[0-9a-fA-F]{100,}$' -or ($tlv.Length % 2) -ne 0) { Die "to nie wyglada na poprawny dataset TLV (hex, minimum 100 znakow, parzysta liczba)" }
+  if ($tlv -notmatch '^[0-9a-fA-F]{100,}$' -or ($tlv.Length % 2) -ne 0) { Die "this does not look like a valid dataset TLV (hex, at least 100 characters, even length)" }
   Prepare-Bridge
   $env:NSP_TLV = $tlv
   try {
     Run-Py @("cli.py","--run","dataset set active `$NSP_TLV","ifconfig up","thread start","state@5") | Out-Null
   } finally { Remove-Item Env:\NSP_TLV -ErrorAction SilentlyContinue; $tlv = $null }
-  Say "Czekam na dolaczenie (do ok. 3 min)..."
+  Say "Waiting for the panel to join (up to about 3 min)..."
   $ok = $false
   for ($i=0; $i -lt 12 -and -not $ok; $i++) {
     Start-Sleep 15
     $st = Run-Py @("cli.py","state")
     if ($st -match "(?m)^\s*(router|leader|child)\s*$") { $ok = $true }
   }
-  if ($ok) { Say "Panel jest w sieci Thread." -ForegroundColor Green } else { Say "Nie widze jeszcze roli router/child. Po kilku minutach sprawdz w HA (integracja Thread) albo uruchom -Stage Join ponownie." -ForegroundColor Yellow }
+  if ($ok) { Say "The panel is in the Thread network." -ForegroundColor Green } else { Say "No router/child role yet. Check in HA (Thread integration) after a few minutes, or run -Stage Join again." -ForegroundColor Yellow }
   Run-Py @("cli.py","nspguard","neighbor table") | Out-Null
   Cleanup-Panel
 }
 
 # ---------------------------------------------------------------- Sensors
 function Stage-Sensors {
-  Step "Czujniki MQTT (swiatlo, zblizenie, status)"
+  Step "MQTT sensors (light, proximity, status)"
   Connect-Panel
-  if ((Adb-Su "grep -c 'disabled for OpenThread' /vendor/bin/siliconlabs_host/run.sh") -notmatch "^[1-9]") { Die "najpierw musi byc wylaczony demon Sonoff (konczy sie to w -Stage Flash)" }
-  $name  = Slug (Read-Host "Nazwa panelu bez spacji, np. salon (litery/cyfry/_)")
-  if (-not $name) { Die "pusta nazwa" }
-  $label = Read-Host "Nazwa wyswietlana w HA, np. Biuro"
-  if ($label -match '["\\\r\n]') { Die "niedozwolone znaki w nazwie wyswietlanej" }
-  $mhost = Read-Host "Adres brokera MQTT (IP lub nazwa)"
-  $mport = Read-Host "Port MQTT [1883]"; if (-not $mport) { $mport = "1883" }
-  $muser = Read-Host "Uzytkownik MQTT"
-  $msec  = Read-Host "Haslo MQTT" -AsSecureString
+  if ((Adb-Su "grep -c 'disabled for OpenThread' /vendor/bin/siliconlabs_host/run.sh") -notmatch "^[1-9]") { Die "the Sonoff daemon must be disabled first (this happens in -Stage Flash)" }
+  $name  = Slug (Read-Host "Panel name without spaces, e.g. livingroom (letters/digits/_)")
+  if (-not $name) { Die "empty name" }
+  $label = Read-Host "Display name in HA, e.g. Office"
+  if ($label -match '["\\\r\n]') { Die "illegal characters in the display name" }
+  $mhost = Read-Host "MQTT broker address (IP or name)"
+  $mport = Read-Host "MQTT port [1883]"; if (-not $mport) { $mport = "1883" }
+  $muser = Read-Host "MQTT user"
+  $msec  = Read-Host "MQTT password" -AsSecureString
   $mpass = [System.Net.NetworkCredential]::new("", $msec).Password
-  foreach ($v in @($mhost,$mport,$muser,$mpass)) { if ($v -match "[\r\n]" -or -not $v) { Die "niepoprawna wartosc (pusta lub z nowa linia)" } }
-  if ($mport -notmatch '^\d+$') { Die "port musi byc liczba" }
+  foreach ($v in @($mhost,$mport,$muser,$mpass)) { if ($v -match "[\r\n]" -or -not $v) { Die "invalid value (empty or contains a newline)" } }
+  if ($mport -notmatch '^\d+$') { Die "the port must be a number" }
 
   $tmp = Join-Path $env:TEMP ("nsp_kit_" + [guid]::NewGuid().ToString("N"))
   New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -210,12 +216,12 @@ function Stage-Sensors {
   Say (Adb-Su "sh /data/local/tmp/deploy_panel.sh $name")
   Adb-Sh "rm -f /data/local/tmp/mqcred.tmp /data/local/tmp/deploy_panel.sh" | Out-Null
 
-  Confirm-Typed "AUTOSTART" "Wpisze start czujnikow do /vendor/bin/siliconlabs_host/run.sh (juz wylaczonego), zeby wstawaly po restarcie panelu. Wymaga chwilowego remontu /vendor w tryb zapisu."
+  Confirm-Typed "AUTOSTART" "This will add the sensor start-up to /vendor/bin/siliconlabs_host/run.sh (already disabled) so the sensors start after a panel reboot. It briefly remounts /vendor read-write."
   Adb-Push (Join-Path $Kit "panel\install_autostart.sh") "/data/local/tmp/install_autostart.sh"
   Say (Adb-Su "sh /data/local/tmp/install_autostart.sh")
   Adb-Su "rm -f /data/local/tmp/install_autostart.sh" | Out-Null
   Say ""
-  Say "Gotowe. W HA (MQTT) powinno pojawic sie urzadzenie 'NSPanel $label'. Jesli nie ma encji po ok. minucie, zobacz /data/local/nspanel_light/light.log na panelu."
+  Say "Done. A device 'NSPanel $label' should appear in HA (MQTT). If there are no entities after about a minute, check /data/local/nspanel_light/light.log on the panel."
 }
 
 switch ($Stage) {

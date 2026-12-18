@@ -1,4 +1,4 @@
-﻿"""Host side for the NSPanel MG21 UART probe. Each step uses one TCP connection
+"""Host side for the NSPanel MG21 UART probe. Each step uses one TCP connection
 to the one-shot bridge on the panel (busybox nc <-> /dev/ttyS5)."""
 import asyncio, socket, sys, time, threading, logging
 from universal_silabs_flasher.flasher import Flasher

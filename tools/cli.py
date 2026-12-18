@@ -1,4 +1,4 @@
-﻿"""Talk to the OpenThread CLI on the NSPanel radio through the TCP bridge.
+"""Talk to the OpenThread CLI on the NSPanel radio through the TCP bridge.
 Usage: cli.py [--run] cmd1 cmd2 ...   (--run first selects '2. run' in the bootloader menu)"""
 import socket, sys, time
 
@@ -42,8 +42,8 @@ for c in args:
     # The stock Sonoff zgateway daemon keeps sending Zigbee (ASH) frames to the
     # radio every few minutes; the Thread CLI sees them as junk glued to the
     # next command. Flush the line first and retry once if that still happens.
-    # "$NSP_TLV" w komendzie jest podmieniane wartoscia ze zmiennej srodowiskowej NSP_TLV
-    # (dataset Thread nie trafia na liste procesow ani do historii).
+    # "$NSP_TLV" in a command is replaced with the value of the NSP_TLV environment variable
+    # (the Thread dataset does not end up in the process list or in any history).
     if "$NSP_TLV" in c:
         c = c.replace("$NSP_TLV", _os.environ["NSP_TLV"])
     for attempt in (1, 2):

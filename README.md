@@ -1,58 +1,59 @@
-# NSPanel Pro Gen1: router Thread + czujniki MQTT
+# NSPanel Pro Gen1: Thread router + MQTT sensors
 
-Zestaw przerabia wbudowane radio Sonoff NSPanel Pro **Gen1** (Silicon Labs EFR32MG21A020F768IM32, sprawdzony jest sam uklad; numeru modulu nie znamy) z Zigbee na **router Thread** (OpenThread FTD)
-i dokłada do panelu czujniki MQTT dla Home Assistant: światło, zbliżenie i diagnostykę.
+This kit converts the built-in radio of a Sonoff NSPanel Pro **Gen1** (Silicon Labs EFR32MG21A020F768IM32; only the chip is verified, the module part number is unknown) from Zigbee into a **Thread router** (OpenThread FTD),
+and adds MQTT sensors for Home Assistant to the panel: light, proximity and diagnostics.
 
-> **To Thread, nie Matter.** Panel zostaje routerem w Twojej sieci Thread. Matter na tym układzie nie jest możliwy.
+> **This is Thread, not Matter.** The panel becomes a router in your Thread network. Matter on this chip is not possible.
 
-## ⚠️ Ostrzeżenie: kod nie jest bezpieczny ani w pełni przetestowany
+## ⚠️ Warning: this code is not safe and not fully tested
 
-- **Kod napisał autor z pomocą AI** (Claude, Anthropic): autor go tworzył i sprawdzał na własnych panelach, a AI pomagało w pisaniu. Duża część skryptów i dokumentacji powstała z jej udziałem. Kod nie przeszedł niezależnego przeglądu ani audytu.
-- **`install.ps1` nie został przetestowany od początku do końca** na żywym panelu. Poszczególne kroki były wykonywane ręcznie na czterech panelach, ale sam skrypt jako całość nie.
-- **Nie ma żadnej gwarancji.** Wszystko jest udostępnione „tak jak jest”, na Twoje wyłączne ryzyko. Autor ani AI nie odpowiadają za uszkodzony sprzęt, utratę danych, gwarancji ani za zepsutą sieć.
-- **Możesz zepsuć panel.** Wgranie firmware do radia, zmiany w `/vendor` i autostart są ingerencją w system. Błąd może zostawić radio bez łączności, a bez dostępu do linii reset/SWD odzyskanie bywa niemożliwe. Zrób, co się da, przed rozpoczęciem: zapisz stan panelu i miej plan awaryjny.
-- **Kod robi rzeczy ryzykowne z założenia:** wyłącza stos Sonoff, uruchamia `su`, pracuje przez ADB bez uwierzytelnienia (port 5555), zapisuje dane logowania do brokera w pliku na panelu.
-- **Nie uruchamiaj niczego, czego nie przeczytałeś.** Przejrzyj skrypty (`install.ps1`, `panel/*.sh`, `tools/*.py`) i sprawdź sumy `firmware/SHA256SUMS.txt` zanim cokolwiek wgrasz. Firmware jest binarką, której treści nie da się łatwo zweryfikować; zbuduj ją ze źródeł z `source/`, jeśli chcesz mieć pewność.
-- Nie używaj tego na panelu, na którym polegasz (alarm, ogrzewanie), dopóki nie sprawdzisz zachowania na panelu testowym.
-- Projekt nie jest powiązany z firmami Sonoff/ITEAD, Silicon Labs ani Nabu Casa. Nazwy należą do ich właścicieli.
+- **The code was written by the author with AI help** (Claude, Anthropic): the author built and tested it on their own panels, and the AI helped write it. A large part of the scripts and the documentation was produced with AI involvement. It has had no independent review or audit.
+- **`install.ps1` has not been tested end to end** on a live panel. The individual steps were run by hand on four panels, but the script as a whole was not.
+- **There is no warranty.** Everything is provided "as is", at your sole risk. The author and the AI are not responsible for damaged hardware, lost data, a lost warranty or a broken network.
+- **You can brick the panel.** Flashing the radio firmware, changing `/vendor` and installing an autostart are changes to the system. A mistake can leave the radio unreachable, and without access to the reset/SWD lines recovery can be impossible. Before you start, save the state of the panel and have a fallback plan.
+- **The code does risky things by design:** it disables the Sonoff stack, uses `su`, works over ADB without authentication (port 5555) and stores the broker credentials in a file on the panel.
+- **Do not run anything you have not read.** Read the scripts (`install.ps1`, `panel/*.sh`, `tools/*.py`) and check the sums in `firmware/SHA256SUMS.txt` before you flash anything. The firmware is a binary that is hard to verify; see "Build the firmware yourself" below if you want certainty.
+- Do not use this on a panel you depend on (alarm, heating) until you have checked the behaviour on a test panel.
+- This project is not affiliated with Sonoff/ITEAD, Silicon Labs or Nabu Casa. Names belong to their owners.
 
-## Ostrzeżenia techniczne (przeczytaj, zanim zaczniesz)
+## Technical warnings (read before you start)
 
-- Zestaw był sprawdzony **tylko na czterech panelach Gen1 z jednej serii**. Inna rewizja sprzętu może mieć inne piny albo bootloader.
-  Dlatego etap `Probe` blokuje wgranie firmware, jeśli piny lub bootloader się nie zgadzają.
-- Wgrywasz firmware do radia na własne ryzyko. Przy złych pinach radio zamilknie, a bez linii reset i SWD nie wróci do bootloadera.
-- Po przeróbce **Zigbee panelu przestaje działać** (to radio staje się Thread). Nie używaj tego, jeśli korzystasz z panelu jako routera Zigbee.
-- Panel musi mieć działające `su` (wersja userdebug) i włączone ADB po sieci (port 5555). Zestaw niczego nie zmienia w zabezpieczeniach poza tym, co opisano niżej.
-- Etapy są rozdzielone, a każdy z tych, które coś zmieniają, wymaga wpisania słowa potwierdzenia.
+- The kit was verified **only on four Gen1 panels from one batch**. Another hardware revision may have different pins or a different bootloader.
+  That is why the `Probe` stage blocks flashing if the pins or the bootloader do not match.
+- You flash the radio firmware at your own risk. With wrong pins the radio goes silent and, without reset and SWD lines, cannot be brought back to the bootloader.
+- After the conversion **the panel's Zigbee stops working** (the radio becomes Thread). Do not use this if you use the panel as a Zigbee router.
+- The panel needs a working `su` (userdebug build) and ADB over the network (port 5555). The kit changes nothing in the panel's security beyond what is described below.
+- The stages are separate, and every stage that changes something requires typing a confirmation word.
 
-## Wymagany root (obowiązkowy)
+## Root and a debloated panel (required)
 
-Zestaw **wymaga roota na panelu** i sam go nie zapewnia. Bez roota nie dostaniesz się do portu radia (`/dev/ttyS5`), nie wgrasz firmware, nie wyłączysz stosu Sonoff ani nie zainstalujesz autostartu.
+The kit **requires root on the panel** and does not provide it. Without root you cannot reach the radio port (`/dev/ttyS5`), flash the firmware, disable the Sonoff stack or install the autostart.
 
-- Autor uzyskał root i ADB po sieci za pomocą projektu **nspanel_pro_roottool_apk**: https://github.com/seaky/nspanel_pro_roottool_apk . Ten zestaw nie zawiera tego narzędzia, nie instaluje go i nie jest z nim powiązany. Jeśli chcesz tej samej drogi, przeczytaj jego opis i kod, a użycie jest na Twoje ryzyko (to osobny projekt, z własnymi zagrożeniami).
-- **Panel musi być debloatowany** (odchudzony z fabrycznego oprogramowania): fabryczny launcher Sonoffa usunięty, a w jego miejsce wgrany własny, zgodnie z instrukcją dostępną w repozytorium powyżej. Zestaw zakłada panel w tym stanie i nie robi tego za Ciebie. Nie testowano go na panelu z fabrycznym oprogramowaniem.
-- **Aplikacje Sonoff i NSPanel Pro Tools powinny być usunięte** z panelu (zgodnie z tą samą instrukcją). Skrypt z założenia i tak próbuje je wyłączyć (`pm disable-user`), żeby zwolnić port radia na czas pracy. Jeśli ich już nie ma, to krok nic nie robi. Nie sprawdzano jednak, jak skrypt zachowa się na panelu, na którym tych aplikacji nie ma.
-- Po przeróbce zawsze sprawdź, że `su` nadal działa (patrz niżej).
-- Sprawdź ręcznie, zanim zaczniesz:
+- The author got root and ADB over the network with the project **nspanel_pro_roottool_apk**: https://github.com/seaky/nspanel_pro_roottool_apk . This kit does not contain that tool, does not install it and is not affiliated with it. If you want the same route, read its description and code; using it is at your own risk (it is a separate project with its own dangers).
+- **The panel must be debloated**: the factory Sonoff launcher removed and your own launcher installed in its place, following the instructions available in the repository above. The kit assumes the panel is in that state and does not do it for you. It was not tested on a panel with the factory software.
+- **The Sonoff apps and the NSPanel Pro Tools app should be removed** from the panel (following the same instructions). By design the script still tries to disable them (`pm disable-user`) to free the radio port while it works. If they are already gone, that step does nothing. How the script behaves on a panel where they are already removed has not been verified.
+- After the conversion always check that `su` still works (see below).
+- Check by hand before you start:
 
 ```powershell
 adb connect <IP>:5555
 adb -s <IP>:5555 shell su -c id
 ```
 
-  Wynik z `uid=0(root)` oznacza, że można iść dalej. Błąd lub brak `su` oznacza, że ten zestaw na tym panelu nie zadziała. Etap `Check` robi to samo automatycznie.
-- Root i otwarte ADB bez uwierzytelnienia obniżają bezpieczeństwo panelu. Trzymaj panele w zaufanej sieci i nie wystawiaj portu 5555 poza nią.
+  A result with `uid=0(root)` means you can continue. An error or a missing `su` means this kit will not work on that panel. The `Check` stage does the same automatically.
+- Root and unauthenticated ADB lower the security of the panel. Keep the panels in a trusted network and never expose port 5555 outside it.
 
-## Wymagania
+## Requirements
 
-- Windows z PowerShell, `adb` w PATH (Android platform-tools), Python 3.10+ w PATH.
-- Panel w tej samej sieci, ADB po sieci: `adb connect <IP>:5555` musi działać.
-- Home Assistant z integracją Thread (do pobrania datasetu) i brokerem MQTT (do czujników).
-- Panel debloatowany (patrz sekcja o roocie). Do czujników światła i zbliżenia na panelu musi działać aplikacja, która z nich korzysta (inaczej Android nie podaje odczytów).
+- Windows with PowerShell, `adb` in PATH (Android platform-tools), Python 3.10+ in PATH.
+- **Linux/macOS are not supported by `install.ps1`** (it uses Windows paths and Windows PowerShell features, and was only run on Windows). The parts in `tools/*.py` and `panel/*.sh` do not depend on the OS, so the same steps can be done by hand there (use `install.ps1` as the step-by-step reference), but that route is untested. A portable installer (bash/Python) would be a welcome contribution.
+- A debloated panel (see the section on root). For the light and proximity sensors, an app that uses them must be running on the panel (otherwise Android does not report their readings).
+- The panel in the same network, ADB over the network: `adb connect <IP>:5555` must work.
+- Home Assistant with the Thread integration (to get the dataset) and an MQTT broker (for the sensors).
 
-## Użycie
+## Usage
 
-Uruchamiaj z folderu zestawu. `<IP>` to adres Twojego panelu.
+Run from the kit folder. `<IP>` is the address of your panel. (`install.ps1` is a PowerShell script; `-ExecutionPolicy Bypass` is needed because Windows blocks `.ps1` scripts by default.)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Check
@@ -62,84 +63,92 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Join
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -PanelIp <IP> -Stage Sensors
 ```
 
-`-Stage All` robi wszystko po kolei, ale lepiej iść etapami i patrzeć na wynik każdego.
+`-Stage All` does everything in order, but it is better to go stage by stage and look at the result of each.
 
-| Etap | Co robi | Zmienia coś na stałe? |
+| Stage | What it does | Permanent change? |
 |---|---|---|
-| `Check` | sprawdza root, port radia, stos Sonoff, widoczność czujnika światła | nie |
-| `Probe` | wyłącza do restartu aplikację używającą radia i demon Zigbee, wchodzi do bootloadera, sprawdza wersję 1.12 i wgrywa sondę pinów. Oczekiwany wynik: `NSPROBE OK RX=PD0 TX=PD1` | nie (sonda sama wraca do bootloadera) |
-| `Flash` | wgrywa firmware OpenThread, po sukcesie wyłącza na stałe demon Sonoff (kopia: `run.sh.nspanel-orig`) | **tak** |
-| `Join` | wysyła dataset TLV do radia, uruchamia Thread i czeka na rolę router/child | zapis datasetu w pamięci radia |
-| `Sensors` | pyta o nazwę panelu i dane brokera, wdraża czujniki i (po potwierdzeniu) autostart | zapis plików w `/data/local/nspanel_light` i w `run.sh` |
+| `Check` | checks root, the radio port, the Sonoff stack, and whether the light sensor is visible | no |
+| `Probe` | disables, until reboot, the app that uses the radio and the Zigbee daemon, enters the bootloader, checks for version 1.12 and uploads the pin probe. Expected result: `NSPROBE OK RX=PD0 TX=PD1`. Needs the word `PROBE` typed | no (the probe returns to the bootloader by itself) |
+| `Flash` | flashes the OpenThread firmware and, on success, permanently disables the Sonoff daemon (backup: `run.sh.nspanel-orig`). Needs the word `FLASH` typed | **yes** |
+| `Join` | sends the TLV dataset to the radio, starts Thread and waits for the router/child role | dataset stored in the radio's memory |
+| `Sensors` | asks for the panel name and broker details, deploys the sensors and (after confirmation, the word `AUTOSTART`) the autostart | files in `/data/local/nspanel_light` and in `run.sh` |
 
-**Sondy nie pomijaj.** Jeśli wynik nie jest `NSPROBE OK RX=PD0 TX=PD1`, nie wgrywaj firmware.
+**Never skip the probe.** If the result is not `NSPROBE OK RX=PD0 TX=PD1`, do not flash the firmware.
 
-### Dataset Thread (etap Join)
+### Thread dataset (Join stage)
 
-W HA: Ustawienia → Urządzenia i usługi → Thread → Twoja sieć → pokaż dane uwierzytelniające i skopiuj TLV (zwykły hex).
-TLV zawiera klucz sieci. Skrypt czyta go jako ukryte pole, przekazuje do radia przez zmienną środowiskową i niczego nie zapisuje.
-Nie wklejaj TLV do czatów, zgłoszeń ani logów.
+In HA: Settings → Devices & services → Thread → your network → show credentials and copy the TLV (plain hex).
+The TLV contains the network key. The script reads it as a hidden field, passes it to the radio through an environment variable and stores nothing.
+Do not paste the TLV into chats, issues or logs.
 
-### Czujniki MQTT (etap Sensors)
+### MQTT sensors (Sensors stage)
 
-Tworzą urządzenie „NSPanel <nazwa>” w HA (wykrywanie MQTT):
+They create a device "NSPanel <name>" in HA (MQTT discovery):
 
-- **Czujnik światła** (lx): mediana z 3 próbek, publikacja tylko przy realnej zmianie (≥ max(6 lx, 4%)), nie częściej niż co 2 s, tętno co 5 min.
-- **Zbliżenie**: surowa wartość czujnika do automatyzacji (`numeric_state`), z progiem zmiany i ograniczeniem częstości.
-- **Status** (kategoria diagnostyczna): rola Thread, sąsiedzi, dzieci, najlepszy RSSI, utrata pakietów IP, Wi‑Fi (RSSI, AP, kanał), czas startu, obciążenie, swap. Publikowane z histerezą, żeby nie zapychać bazy HA.
+- **Light sensor** (`sensor.nspanel_<name>_illuminance`, lx): median of 3 samples, published only on a real change (≥ max(6 lx, 4%)), not more often than every 2 s, heartbeat every 5 min.
+- **Proximity** (`sensor.nspanel_<name>_proximity`): the raw sensor value for automations (`numeric_state`), with a change threshold and a rate limit.
+- **Status** (diagnostic category): Thread role, neighbors, children, best RSSI, IP packet loss, Wi-Fi (RSSI, AP, channel), boot time, load, swap. Published with hysteresis so that the HA database is not flooded.
 
-Dane logowania do brokera trafiają tylko do pliku `/data/local/nspanel_light/cfg/mosquitto_pub` na panelu (tryb 600). Skrypt nie zapisuje ich na dysku komputera na stałe.
-Jeśli będziesz flashować radio ponownie, utwórz plik `/data/local/nspanel_light/no_uart` na panelu, żeby demon statusu nie zajmował portu radia.
+The broker credentials go only to the file `/data/local/nspanel_light/cfg/mosquitto_pub` on the panel (mode 600). The script does not store them on the computer's disk.
+If you are going to flash the radio again, create the file `/data/local/nspanel_light/no_uart` on the panel so that the status daemon does not hold the radio port.
 
-## Co zmienia się na panelu
+## What changes on the panel
 
-- `/vendor/bin/siliconlabs_host/run.sh`: podmieniony na wersję, która nie uruchamia stosu Sonoff (kopia: `run.sh.nspanel-orig`), a po `Sensors` także startuje demon czujników.
-- Fabryczny `/system/bin/rootsudaemon.sh` nie jest ruszany.
+- `/vendor/bin/siliconlabs_host/run.sh`: replaced with a version that does not start the Sonoff stack (backup: `run.sh.nspanel-orig`), and after `Sensors` it also starts the sensor daemon.
+- The factory `/system/bin/rootsudaemon.sh` is not touched.
 
-### Cofanie
+### Undo
 
-- Stos Sonoff: `panel/restore_sonoff_zstack.sh` (jako root), potem restart. Radio nadal będzie miało firmware Thread, więc Zigbee wróci tylko po przywróceniu fabrycznego firmware radia (nie ma go w tym zestawie).
-- Czujniki: usuń `/data/local/nspanel_light` na panelu (autostart startuje demon tylko wtedy, gdy plik istnieje).
+- Sonoff stack: `panel/restore_sonoff_zstack.sh` (as root), then reboot. The radio will still run the Thread firmware, so Zigbee only comes back after restoring the factory radio firmware (it is not part of this kit).
+- Sensors: delete `/data/local/nspanel_light` on the panel (the autostart starts the daemon only if that file exists).
 
-## Zawartość
+## Contents
 
-| Ścieżka | Do czego |
+| Path | Purpose |
 |---|---|
-| `install.ps1` | instalator z etapami |
-| `firmware/` | firmware Thread (`nspanel_ot_ftd_v2_flash.gbl`), sonda pinów, sumy SHA256 |
-| `tools/` | most UART→TCP, XMODEM, konsola CLI OpenThread, narzędzia GBL |
-| `panel/` | skrypty uruchamiane na panelu (wyłączenie stosu Sonoff, demony czujników, autostart) |
-| `source/` | źródła firmware i manifesty do Nabu Casa silabs-firmware-builder |
+| `install.ps1` | the staged installer |
+| `firmware/` | Thread firmware (`nspanel_ot_ftd_v2_flash.gbl`), pin probe, SHA256 sums |
+| `tools/` | UART→TCP bridge, XMODEM, OpenThread CLI console, GBL tools |
+| `panel/` | scripts that run on the panel (disabling the Sonoff stack, sensor daemons, autostart) |
+| `source/` | firmware sources and manifests for Nabu Casa's silabs-firmware-builder |
 
-## Parametry sprzętu (nie zmieniać)
+## Hardware parameters (do not change)
 
-- UART radia: RX = PD0, TX = PD1, 115200, bez RTS/CTS. Port w Androidzie: `/dev/ttyS5`.
-- Bootloader: Gecko Bootloader v1.12.00, aplikacja od 0x4000, NVM3 0xB4000–0xBE000.
-- Antena `SL_RAIL_ANTENNA_1`, moc 9–10 dBm.
-- Radio nie ma linii reset sterowanej z SoC.
+- Radio UART: RX = PD0, TX = PD1, 115200, no RTS/CTS. Port in Android: `/dev/ttyS5`.
+- Bootloader: Gecko Bootloader v1.12.00, application from 0x4000, NVM3 0xB4000–0xBE000.
+- Antenna `SL_RAIL_ANTENNA_1`, power 9–10 dBm.
+- The radio has no reset line controlled from the SoC.
 
-## Zabezpieczenie przed pętlą awarii (w firmware)
+## Crash-loop protection (in the firmware)
 
-Firmware liczy tylko awarie sprzętowe (watchdog, crash, flash, fatal, fault). Trzy awarie w ciągu 120 s od startu przełączają radio do bootloadera;
-po 120 s stabilnej pracy licznik się zeruje. Polecenie CLI `nspguard` pokazuje stan.
+The firmware counts only hardware failures (watchdog, crash, flash, fatal, fault). Three failures within 120 s of start-up switch the radio to the bootloader;
+after 120 s of stable operation the counter is cleared. The CLI command `nspguard` shows the state.
 
-## Przebudowa firmware
+## Build the firmware yourself
 
-W kontenerze `ghcr.io/nabucasa/silabs-firmware-builder:latest` skopiuj repo buildera z dołożonymi `source/src/*` i `source/manifests/nspanel`:
+The ready-made firmware (`firmware/*.gbl`) is included in this repository for convenience, but **you do not have to trust it: you can build it yourself** from the sources in `source/`, and compare the result with `firmware/SHA256SUMS.txt` (the checksums may differ if your toolchain version differs; check the manifests for the versions used).
+
+In the container `ghcr.io/nabucasa/silabs-firmware-builder:latest`, copy the builder repo with the files from `source/src/*` and `source/manifests/nspanel` added:
 
 ```
 python3 -m tools.build_project --manifest manifests/nspanel/nspanel_ot_ftd.yaml --output gbl --output-dir /tmp/a --build-dir /tmp/b
-python tools/gbl_to_prog.py <wej.gbl> <wyj.gbl>
-python tools/gblinfo.py <wyj.gbl>
+python tools/gbl_to_prog.py <in.gbl> <out.gbl>
+python tools/gblinfo.py <out.gbl>
 ```
 
-Build wykonuj w systemie plików kontenera (na zamontowanym katalogu z Windows `slc` przekracza limit czasu).
+Run the build inside the container's own filesystem (on a directory mounted from Windows `slc` hits a time limit).
 
-## Bezpieczeństwo
+## Security
 
-ADB po sieci na panelu jest otwarty bez uwierzytelnienia (tak jest po instalacji narzędzia do roota, patrz wyżej). Rozważ wyłączenie go po zakończeniu pracy.
+ADB over the network on the panel is open without authentication (this is the result of installing the root tool, see above). Consider disabling it when you finish.
 
-## Status zestawu
+## Status of the kit
 
-Kroki sondy, flashowania i dołączania do Thread są oparte na ręcznie przetestowanej procedurze. Sam `install.ps1`, który je automatyzuje,
-**nie był jeszcze przetestowany od początku do końca na panelu**. Pierwsze uruchomienie traktuj ostrożnie i obserwuj wyniki każdego etapu.
+The probe, flashing and Thread-joining steps are based on a procedure tested by hand. `install.ps1`, which automates them,
+**has not been tested end to end on a panel yet**. Treat the first run with care and watch the result of every stage.
+
+## License and credit
+
+MIT License, see `LICENSE`. Use it however you like, but keep the copyright notice and please credit the author (pnaklicki) when you reuse or redistribute it.
+
+The license covers the author's own code and documentation. The compiled firmware is built from components with their own licenses (Silicon Labs Simplicity SDK, OpenThread, and Nabu Casa's silabs-firmware-builder and watchdog extension); they are not covered by the MIT license above, and if you redistribute the firmware you must comply with their terms.

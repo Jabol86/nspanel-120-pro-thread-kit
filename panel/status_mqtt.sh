@@ -1,9 +1,9 @@
 #!/system/bin/sh
-# NSPanel: status radia Thread, Wi-Fi i systemu -> MQTT (rzadko, z histereza, nie zalewa recordera).
-# Zalozenia: co STATUS_PERIOD s zbieramy dane, ale publikujemy tylko zmiany ponad prog
-# albo "tetno" co STATUS_HB s (HA zapisuje tylko zmiany stanu, wiec nie rosnie baza).
-# Gdy istnieje plik $D/no_uart - nie dotykamy /dev/ttyS5 (flashowanie, narzedzia).
-# STATUS_ONCE=1 - jedno zebranie bez publikowania (test).
+# NSPanel: Thread radio, Wi-Fi and system status -> MQTT (rarely, with hysteresis, does not flood the recorder).
+# Design: every STATUS_PERIOD s we collect data, but publish only changes above a threshold
+# or a "heartbeat" every STATUS_HB s (HA records only state changes, so the database does not grow).
+# While the file $D/no_uart exists we do not touch /dev/ttyS5 (flashing, tools).
+# STATUS_ONCE=1 - a single collection without publishing (test).
 D=/data/local/nspanel_light
 . $D/light.conf
 export LD_LIBRARY_PATH=/vendor/bin/siliconlabs_host
@@ -26,7 +26,7 @@ if [ "$ONCE" != 1 ]; then
   echo $$ > $D/status.pid
 fi
 
-pubmsg() {  # temat tresc [opcje...]
+pubmsg() {  # topic payload [options...]
   [ "$ONCE" = 1 ] && { echo "PUB $1 = $2"; return 0; }
   t=$1; m=$2; shift 2
   i=0
@@ -36,7 +36,7 @@ pubmsg() {  # temat tresc [opcje...]
   done
 }
 
-# disc <komponent> <klucz> <nazwa> [dodatkowe pola JSON zaczynajace sie od przecinka]
+# disc <component> <key> <name> [extra JSON fields starting with a comma]
 disc() {
   ex=$((SHB*4))
   dev="\"device\":{\"identifiers\":[\"nspanel_$NAME\"],\"name\":\"NSPanel $LABEL\",\"manufacturer\":\"Sonoff\",\"model\":\"NSPanel Pro\"}"
@@ -45,25 +45,25 @@ disc() {
 }
 
 discovery() {
-  disc sensor thread_role "Thread: rola" ',"device_class":"enum","options":["disabled","detached","child","router","leader"]' || return 1
-  disc sensor thread_neighbors "Thread: sąsiedzi" ',"state_class":"measurement","icon":"mdi:router-network"'
-  disc sensor thread_children "Thread: urządzenia podłączone" ',"state_class":"measurement","icon":"mdi:devices"'
-  disc sensor thread_best_rssi "Thread: najlepszy sygnał" ',"device_class":"signal_strength","unit_of_measurement":"dBm","state_class":"measurement"'
-  disc sensor thread_ip_fail "Thread: nieudane wysyłki" ',"unit_of_measurement":"%","state_class":"measurement","icon":"mdi:package-variant-closed-remove"'
-  disc sensor radio_reset "Radio: ostatni reset" ',"icon":"mdi:restart-alert"'
-  disc sensor radio_guard "Radio: awarie strażnika" ',"state_class":"measurement","icon":"mdi:shield-alert"'
+  disc sensor thread_role "Thread: role" ',"device_class":"enum","options":["disabled","detached","child","router","leader"]' || return 1
+  disc sensor thread_neighbors "Thread: neighbors" ',"state_class":"measurement","icon":"mdi:router-network"'
+  disc sensor thread_children "Thread: attached children" ',"state_class":"measurement","icon":"mdi:devices"'
+  disc sensor thread_best_rssi "Thread: best signal" ',"device_class":"signal_strength","unit_of_measurement":"dBm","state_class":"measurement"'
+  disc sensor thread_ip_fail "Thread: failed sends" ',"unit_of_measurement":"%","state_class":"measurement","icon":"mdi:package-variant-closed-remove"'
+  disc sensor radio_reset "Radio: last reset" ',"icon":"mdi:restart-alert"'
+  disc sensor radio_guard "Radio: guard failures" ',"state_class":"measurement","icon":"mdi:shield-alert"'
   disc sensor radio_fw "Radio: firmware" ',"icon":"mdi:chip"'
-  disc sensor wifi_rssi "Wi-Fi: sygnał" ',"device_class":"signal_strength","unit_of_measurement":"dBm","state_class":"measurement"'
-  disc sensor wifi_ap "Wi-Fi: punkt dostępu" ',"icon":"mdi:access-point"'
-  disc sensor wifi_freq "Wi-Fi: częstotliwość" ',"device_class":"frequency","unit_of_measurement":"MHz"'
-  disc sensor sys_boot "Ostatni restart" ',"device_class":"timestamp"'
-  disc sensor sys_load "Obciążenie 5 min" ',"state_class":"measurement","icon":"mdi:gauge"'
-  disc sensor sys_swap "Swap użyty" ',"device_class":"data_size","unit_of_measurement":"MB","state_class":"measurement"'
+  disc sensor wifi_rssi "Wi-Fi: signal" ',"device_class":"signal_strength","unit_of_measurement":"dBm","state_class":"measurement"'
+  disc sensor wifi_ap "Wi-Fi: access point" ',"icon":"mdi:access-point"'
+  disc sensor wifi_freq "Wi-Fi: frequency" ',"device_class":"frequency","unit_of_measurement":"MHz"'
+  disc sensor sys_boot "Last restart" ',"device_class":"timestamp"'
+  disc sensor sys_load "Load 5 min" ',"state_class":"measurement","icon":"mdi:gauge"'
+  disc sensor sys_swap "Swap used" ',"device_class":"data_size","unit_of_measurement":"MB","state_class":"measurement"'
 }
 
 now() { date +%s; }
 
-# emit <klucz> <wartosc> <prog>   prog=0 -> tekst/dyskretne (publikuj gdy inne), prog>0 -> liczba (publikuj gdy zmiana >= prog)
+# emit <key> <value> <threshold>   threshold=0 -> text/discrete (publish when different), >0 -> number (publish when the change >= threshold)
 emit() {
   k=$1; v=$2; thr=$3
   [ -n "$v" ] || return 0
@@ -124,7 +124,7 @@ collect_wifi() {
 collect_sys() {
   up=$($BB awk '{printf "%d", $1}' /proc/uptime)
   boot=$(( $(now) - up ))
-  # zaokraglamy do 5 min i publikujemy tylko po realnym restarcie (blad zegara/NTP nie robi zmian)
+  # round to 5 min and publish only after a real reboot (clock/NTP error does not cause changes)
   boot=$(( (boot + 150) / 300 * 300 ))
   iso=$($BB awk -v e=$boot 'BEGIN{z=int(e/86400)+719468; era=int(z/146097); doe=z-era*146097;
     yoe=int((doe-int(doe/1460)+int(doe/36524)-int(doe/146096))/365); y=yoe+era*400;
@@ -141,7 +141,7 @@ echo "$(date +%T) start status $NAME period=${PERIOD}s hb=${SHB}s" >>$LOG
 
 cycle=0
 while :; do
-  fwq=""; [ $((cycle % 60)) = 0 ] && fwq=version    # wersje firmware pytamy co ok. godzine
+  fwq=""; [ $((cycle % 60)) = 0 ] && fwq=version    # ask for the firmware version about once an hour
   collect_thread $fwq
   collect_wifi
   collect_sys

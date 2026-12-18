@@ -1,4 +1,4 @@
-﻿"""Raw Gecko bootloader XMODEM-CRC upload with full logging of what the bootloader says."""
+"""Raw Gecko bootloader XMODEM-CRC upload with full logging of what the bootloader says."""
 import socket, sys, time
 
 import os as _os

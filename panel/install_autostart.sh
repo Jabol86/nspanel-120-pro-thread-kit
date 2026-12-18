@@ -1,14 +1,14 @@
 #!/system/bin/sh
-# Autostart demona czujnika swiatla: dopisuje start do (juz wylaczonego) run.sh.
-# Uruchom jako root:  su -c 'sh /data/local/tmp/install_autostart.sh'
-# Cofniecie: usun /data/local/nspanel_light (run.sh startuje demona tylko, gdy ten plik istnieje)
-#            albo uruchom ponownie disable_sonoff_zstack.sh.
+# Autostart for the light-sensor daemon: adds the start-up to the (already disabled) run.sh.
+# Run as root:  su -c 'sh /data/local/tmp/install_autostart.sh'
+# Undo: delete /data/local/nspanel_light (run.sh starts the daemon only if that file exists)
+#       or run disable_sonoff_zstack.sh again.
 V=/vendor/bin/siliconlabs_host
 R=$V/run.sh
 
 [ "$(id -u)" = "0" ] || { echo "run as root"; exit 1; }
-grep -q "disabled for OpenThread" "$R" || { echo "run.sh nie jest wersja po disable_sonoff_zstack.sh - stop"; cat "$R"; exit 1; }
-[ -f /data/local/nspanel_light/light_mqtt.sh ] || { echo "brak /data/local/nspanel_light/light_mqtt.sh"; exit 1; }
+grep -q "disabled for OpenThread" "$R" || { echo "run.sh is not the version produced by disable_sonoff_zstack.sh - stop"; cat "$R"; exit 1; }
+[ -f /data/local/nspanel_light/light_mqtt.sh ] || { echo "missing /data/local/nspanel_light/light_mqtt.sh"; exit 1; }
 
 mount -o remount,rw /vendor 2>/dev/null || mount -o remount,rw /dev/block/by-name/vendor /vendor || { echo "cannot remount /vendor rw"; exit 1; }
 cat > "$R" <<'EOF'
@@ -25,4 +25,4 @@ exit 0
 EOF
 sync
 mount -o remount,ro /vendor
-echo "zapisano:"; cat "$R"; ls -lZ "$R"; mount | grep ' /vendor '
+echo "written:"; cat "$R"; ls -lZ "$R"; mount | grep ' /vendor '

@@ -1,5 +1,5 @@
-# Parser odpowiedzi CLI OpenThread zebranych z /dev/ttyS5.
-# Wyjscie: linie "klucz wartosc" (tylko to, co udalo sie odczytac).
+# Parser for OpenThread CLI replies collected from /dev/ttyS5.
+# Output: "key value" lines (only what could be read).
 function trim(s) { gsub(/\r/, "", s); sub(/^> */, "", s); gsub(/^ +| +$/, "", s); return s }
 {
   l = trim($0)
