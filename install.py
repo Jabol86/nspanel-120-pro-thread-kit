@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NSPanel Pro Gen1 -> Thread router (OpenThread) + MQTT sensors.   Details: README.md
 
-Usage (Windows, Linux, macOS; needs adb and Python 3.10+):
+Usage (Windows, Linux, macOS; needs adb and Python 3.11+):
   python install.py --panel-ip <panel IP> --stage Check
   ... --stage Probe      pin probe (cannot brick the radio, but REPLACES the factory Zigbee firmware)
   ... --stage Flash      flash the Thread firmware (only after a successful probe!)
@@ -113,8 +113,8 @@ def adb_push(local, remote):
 
 
 def ensure_tools():
-    if sys.version_info < (3, 10):
-        die("Python 3.10+ is required")
+    if sys.version_info < (3, 11):
+        die("Python 3.11+ is required (the bootloader tools bellows / universal-silabs-flasher need it)")
     if not shutil.which("adb"):
         die("adb not found in PATH (Android platform-tools)")
     if not PY.exists():

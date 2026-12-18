@@ -45,7 +45,7 @@ adb -s <IP>:5555 shell su -c id
 
 ## Requirements
 
-- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.10+ in PATH. On Debian/Ubuntu also `python3-venv`. On Windows run it from PowerShell, Command Prompt or Windows Terminal (not Git Bash/mintty, where hidden password input does not work). The installer is plain Python and is meant to work on all three; it was only run on Windows, so Linux/macOS are untested.
+- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.11+ in PATH. On Debian/Ubuntu also `python3-venv`. On Windows run it from PowerShell, Command Prompt or Windows Terminal (not Git Bash/mintty, where hidden password input does not work). The installer is plain Python and is meant to work on all three; it was only run on Windows, so Linux/macOS are untested.
 - A debloated panel (see the section on root). For the light and proximity sensors, an app that uses them must be running on the panel (otherwise Android does not report their readings).
 - The panel in the same network, ADB over the network: `adb connect <IP>:5555` must work.
 - Home Assistant with the Thread integration (to get the dataset) and an MQTT broker (for the sensors).
