@@ -45,7 +45,7 @@ adb -s <IP>:5555 shell su -c id
 
 ## Requirements
 
-- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.10+ in PATH. The installer is plain Python and is meant to work on all three; it was only run on Windows, so Linux/macOS are untested.
+- Windows, Linux or macOS, with `adb` in PATH (Android platform-tools) and Python 3.10+ in PATH. On Debian/Ubuntu also `python3-venv`. On Windows run it from PowerShell, Command Prompt or Windows Terminal (not Git Bash/mintty, where hidden password input does not work). The installer is plain Python and is meant to work on all three; it was only run on Windows, so Linux/macOS are untested.
 - A debloated panel (see the section on root). For the light and proximity sensors, an app that uses them must be running on the panel (otherwise Android does not report their readings).
 - The panel in the same network, ADB over the network: `adb connect <IP>:5555` must work.
 - Home Assistant with the Thread integration (to get the dataset) and an MQTT broker (for the sensors).
@@ -67,12 +67,14 @@ python install.py --panel-ip <IP> --stage Sensors
 | Stage | What it does | Permanent change? |
 |---|---|---|
 | `Check` | checks root, the radio port, the Sonoff stack, and whether the light sensor is visible | no |
-| `Probe` | disables, until reboot, the app that uses the radio and the Zigbee daemon, enters the bootloader, checks for version 1.12 and uploads the pin probe. Expected result: `NSPROBE OK RX=PD0 TX=PD1`. Needs the word `PROBE` typed | no (the probe returns to the bootloader by itself) |
+| `Probe` | disables, until reboot, the app that uses the radio and the Zigbee daemon, enters the bootloader, checks for version 1.12 and uploads the pin probe. Expected result: `NSPROBE OK RX=PD0 TX=PD1`. Needs the word `PROBE` typed | **yes: uploading the probe replaces the factory Zigbee firmware** (not included in this kit). The probe cannot brick the radio, it always returns to the bootloader |
 | `Flash` | flashes the OpenThread firmware and, on success, permanently disables the Sonoff daemon (backup: `run.sh.nspanel-orig`). Needs the word `FLASH` typed | **yes** |
 | `Join` | sends the TLV dataset to the radio, starts Thread and waits for the router/child role | dataset stored in the radio's memory |
 | `Sensors` | asks for the panel name and broker details, deploys the sensors and (after confirmation, the word `AUTOSTART`) the autostart | files in `/data/local/nspanel_light` and in `run.sh` |
 
 **Never skip the probe.** If the result is not `NSPROBE OK RX=PD0 TX=PD1`, do not flash the firmware.
+
+**The point of no return for Zigbee is the probe upload**, not the Flash stage: once the probe is on the radio, the factory Zigbee firmware is gone and this kit cannot bring it back. If the bootloader check fails, nothing has been uploaded yet.
 
 ### Thread dataset (Join stage)
 
@@ -98,7 +100,7 @@ If you are going to flash the radio again, create the file `/data/local/nspanel_
 
 ### Undo
 
-- Sonoff stack: `panel/restore_sonoff_zstack.sh` (as root), then reboot. The radio will still run the Thread firmware, so Zigbee only comes back after restoring the factory radio firmware (it is not part of this kit).
+- Sonoff stack: `panel/restore_sonoff_zstack.sh` (as root), then reboot. The radio will still run the Thread firmware, so Zigbee only comes back after flashing a Zigbee (EZSP) firmware for this radio yourself; it is not part of this kit and this was never tested.
 - Sensors: delete `/data/local/nspanel_light` on the panel (the autostart starts the daemon only if that file exists).
 
 ## Contents

@@ -3,7 +3,7 @@
 
 Usage (Windows, Linux, macOS; needs adb and Python 3.10+):
   python install.py --panel-ip <panel IP> --stage Check
-  ... --stage Probe      pin probe (safe, changes nothing permanently)
+  ... --stage Probe      pin probe (cannot brick the radio, but REPLACES the factory Zigbee firmware)
   ... --stage Flash      flash the Thread firmware (only after a successful probe!)
   ... --stage Join       join the Thread network (needs the dataset TLV)
   ... --stage Sensors    light / proximity / status sensors over MQTT
@@ -119,7 +119,11 @@ def ensure_tools():
         die("adb not found in PATH (Android platform-tools)")
     if not PY.exists():
         step("Creating a Python environment (.venv) and installing the bootloader tools")
-        venv.EnvBuilder(with_pip=True).create(str(VENV))
+        try:
+            venv.EnvBuilder(with_pip=True).create(str(VENV))
+        except Exception as e:
+            shutil.rmtree(VENV, ignore_errors=True)
+            die(f"could not create the Python environment ({e}). On Debian/Ubuntu install python3-venv first.")
         r = _run([str(PY), "-m", "pip", "install", "--quiet", "bellows==1.3.0", "universal-silabs-flasher==1.3.0"])
         if r.returncode != 0:
             shutil.rmtree(VENV, ignore_errors=True)
@@ -255,8 +259,10 @@ def stage_probe():
     ensure_tools()
     connect_panel()
     confirm_typed("PROBE",
-        "The probe will temporarily stop the panel's Zigbee (stock tools app + Sonoff daemon) and briefly put the\n"
-        "radio into bootloader mode. If the probe fails, Zigbee comes back after: adb pm enable ... and a reboot of the panel.")
+        "The probe stops the panel's Zigbee (stock tools app + Sonoff daemon) and puts the radio into bootloader mode.\n"
+        "If the bootloader is compatible, the probe firmware is uploaded: this REPLACES the factory Zigbee firmware of\n"
+        "the radio, which is NOT included in this kit. After that, Zigbee on this panel is gone; the next step is Flash.\n"
+        "The probe itself cannot brick the radio: it always returns to the bootloader.")
     prepare_bridge()
     say("Entering the radio bootloader...")
     menu = enter_bootloader()
@@ -279,7 +285,8 @@ def stage_probe():
         run_py("xm.py", "menu")
         cleanup_panel()
         die("THE PROBE DID NOT CONFIRM pins RX=PD0/TX=PD1. DO NOT FLASH the Thread firmware: with wrong pins the radio "
-            "goes silent and cannot be recovered. Report the result (RESULT section above) and the panel model.\n" + recover_hint())
+            "goes silent and cannot be recovered. Report the result (RESULT section above) and the panel model.\n"
+            "The radio now sits in its bootloader with the probe firmware; the factory Zigbee firmware is not on it any more.")
     cleanup_panel()
     say("The radio is left in the bootloader. Run --stage Flash next (until then the Thread firmware is not running).", "yellow")
 
