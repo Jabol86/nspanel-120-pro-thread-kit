@@ -159,7 +159,7 @@ def start_bridge():
     time.sleep(4)
 
 
-def run_py(script, *args, extra_env=None):
+def run_py(script, *args, extra_env=None, quiet=False):
     start_bridge()
     env = dict(os.environ, NSPANEL_IP=PANEL_IP, PYTHONIOENCODING="utf-8")
     if extra_env:
@@ -171,7 +171,8 @@ def run_py(script, *args, extra_env=None):
         out = r.stdout or ""
     except subprocess.TimeoutExpired as e:
         out = (e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")) + "\n(timed out)"
-    print(out, flush=True)
+    if not quiet:
+        print(out, flush=True)
     return out
 
 
@@ -195,7 +196,11 @@ def release_uart():
 
 def enter_bootloader():
     """Put the radio into the Gecko bootloader and return the bootloader menu text."""
-    run_py("probe_host.py", "enter")          # factory Zigbee firmware (EZSP); an error here is OK
+    out = run_py("probe_host.py", "enter", quiet=True)   # factory Zigbee firmware (EZSP); an error here is OK
+    if "Traceback" in out:
+        say("(no EZSP answer: expected when the radio does not run the Zigbee firmware)")
+    else:
+        print(out, flush=True)
     menu = run_py("xm.py", "menu")
     if re.search(r"Gecko Bootloader v1\.12", menu):
         return menu
@@ -206,9 +211,15 @@ def enter_bootloader():
     return run_py("xm.py", "menu")
 
 
-def cleanup_panel():
-    adb_su(f"sh {REMOTE_TMP}/kill_bridge.sh; rm -f {REMOTE_TMP}/bridge.sh {REMOTE_TMP}/kill_bridge.sh {REMOTE_TMP}/stop_sonoff_now.sh")
+def cleanup_panel(release=False):
+    """Remove the helper files from the panel. release=True also lets the status daemon use the radio port again;
+    do that only when the Thread firmware is known to be running (never while the radio sits in the bootloader)."""
+    adb_su(f"sh {REMOTE_TMP}/kill_bridge.sh")
     stop_bridges()
+    # separate call: kill_bridge.sh kills every shell whose command line mentions "bridge.sh", including a shell running both
+    adb_su(f"rm -f {REMOTE_TMP}/bridge.sh {REMOTE_TMP}/kill_bridge.sh {REMOTE_TMP}/stop_sonoff_now.sh")
+    if release:
+        release_uart()
 
 
 def recover_hint():
@@ -270,6 +281,7 @@ def stage_probe():
         die("THE PROBE DID NOT CONFIRM pins RX=PD0/TX=PD1. DO NOT FLASH the Thread firmware: with wrong pins the radio "
             "goes silent and cannot be recovered. Report the result (RESULT section above) and the panel model.\n" + recover_hint())
     cleanup_panel()
+    say("The radio is left in the bootloader. Run --stage Flash next (until then the Thread firmware is not running).", "yellow")
 
 
 def stage_flash():
@@ -292,16 +304,15 @@ def stage_flash():
         cleanup_panel()
         die("flashing did not finish successfully. The radio stays in the bootloader - run --stage Flash again.")
     cli = run_py("cli.py", "--run", "version", "nspguard", "state")
-    if "OpenThread" not in cli:
+    if not re.search(r"OPENTHREAD", cli, re.I):
         cleanup_panel()
         die("the radio does not answer as OpenThread after flashing. Run --stage Flash again.")
     say("Firmware is running (OpenThread CLI answers).", "green")
-    release_uart()
     say("Permanently disabling the Sonoff Zigbee daemon (backup: run.sh.nspanel-orig)...")
     adb_push(KIT / "panel" / "disable_sonoff_zstack.sh", f"{REMOTE_TMP}/disable_sonoff_zstack.sh")
     say(adb_su(f"sh {REMOTE_TMP}/disable_sonoff_zstack.sh"))
     adb_su(f"rm -f {REMOTE_TMP}/disable_sonoff_zstack.sh")
-    cleanup_panel()
+    cleanup_panel(release=True)
     say("Next step: --stage Join")
 
 
@@ -333,7 +344,7 @@ def stage_join():
     else:
         say("No router/child role yet. Check in HA (Thread integration) after a few minutes, or run --stage Join again.", "yellow")
     run_py("cli.py", "nspguard", "neighbor table")
-    cleanup_panel()
+    cleanup_panel(release=True)
 
 
 def stage_sensors():
@@ -368,6 +379,7 @@ def stage_sensors():
         adb_push(d / f"light.conf.{name}", f"{REMOTE_TMP}/light.conf.{name}")
         adb_push(d / "mqcred.tmp", f"{REMOTE_TMP}/mqcred.tmp")
     mpass = None
+    release_uart()   # the Thread firmware is running at this point (Sonoff stack is disabled)
     say(adb_su(f"sh {REMOTE_TMP}/deploy_panel.sh {name}"))
     adb_sh(f"rm -f {REMOTE_TMP}/mqcred.tmp {REMOTE_TMP}/deploy_panel.sh")
 
