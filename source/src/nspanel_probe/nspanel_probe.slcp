@@ -1,0 +1,25 @@
+project_name: nspanel_probe
+label: NSPanel Pro UART pin probe
+package: platform
+description: >
+  Passive UART pin finder for the EFR32MG21 inside the Sonoff NSPanel Pro Gen1.
+  Always ends by rebooting into the Gecko bootloader.
+category: Example
+quality: experimental
+
+component:
+  - id: emlib_core
+  - id: emlib_chip
+  - id: emlib_cmu
+  - id: emlib_emu
+  - id: emlib_gpio
+  - id: emlib_usart
+  - id: emlib_wdog
+  - id: bootloader_interface
+
+source:
+  - path: main.c
+
+toolchain_settings:
+  - option: optimize
+    value: size

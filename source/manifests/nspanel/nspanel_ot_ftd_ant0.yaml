@@ -1,0 +1,41 @@
+name: NSPanel Pro Gen1 OpenThread FTD ANT0
+device: EFR32MG21A020F768IM32
+base_project: src/nspanel_ot_ftd
+filename: "{manifest_name}_gsdk_{sdk_version}"
+sdk: "simplicity_sdk:2026.6.1"
+toolchain: "14.2.1.20241119"
+
+gbl:
+  fw_type: openthread_ftd_cli
+  baudrate: 115200
+
+sdk_extension:
+  - id: watchdog
+    version: 1.0.0
+    vendor: nabucasa
+
+add_components:
+  - id: watchdog
+    vendor: nabucasa
+    package: watchdog
+
+c_defines:
+  # OpenThread default TX power (dBm). The RAIL PA itself is configured for up
+  # to 10 dBm (SL_RAIL_UTIL_PA_POWER_DECI_DBM=100); OT defaulted to 0 dBm.
+  OPENTHREAD_CONFIG_DEFAULT_TRANSMIT_POWER:
+    type: c_flag
+    value: 10
+
+  # Which MG21 RF pin feeds the antenna. Chosen by comparing RSSI on hardware.
+  SL_RAIL_UTIL_RF_PATH_INT_RF_PATH_MODE: SL_RAIL_ANTENNA_0
+
+  # Pins verified on hardware with the nspanel_probe image (2026-12-17):
+  # MG21 RX = PD0 (from PX30 TX), MG21 TX = PD1 (to PX30 RX), no RTS/CTS.
+  SL_IOSTREAM_USART_VCOM_PERIPHERAL: USART0
+  SL_IOSTREAM_USART_VCOM_PERIPHERAL_NO: 0
+  SL_IOSTREAM_USART_VCOM_BAUDRATE: 115200
+  SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE: usartHwFlowControlNone
+  SL_IOSTREAM_USART_VCOM_TX_PORT: SL_GPIO_PORT_D
+  SL_IOSTREAM_USART_VCOM_TX_PIN: 1
+  SL_IOSTREAM_USART_VCOM_RX_PORT: SL_GPIO_PORT_D
+  SL_IOSTREAM_USART_VCOM_RX_PIN: 0

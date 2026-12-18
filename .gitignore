@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+*.zip
+light.conf
+light.conf.*
+!light.conf.template
+*.cred

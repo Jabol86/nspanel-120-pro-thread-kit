@@ -1,0 +1,10 @@
+name: NSPanel Pro Gen1 UART probe
+device: EFR32MG21A020F768IM32
+base_project: src/nspanel_probe
+filename: "{manifest_name}_gsdk_{sdk_version}"
+sdk: "simplicity_sdk:2026.6.1"
+toolchain: "14.2.1.20241119"
+
+gbl:
+  fw_type: nspanel_probe
+  baudrate: 115200

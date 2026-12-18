@@ -1,0 +1,59 @@
+project_name: nspanel_ot_ftd
+label: NSPanel Pro - OpenThread CLI FTD
+package: openthread
+description: >
+  OpenThread Full Thread Device with CLI over UART for the EFR32MG21 inside the
+  Sonoff NSPanel Pro Gen1. Based on the SDK ot-cli-ftd sample. Adds a watchdog,
+  `reset bootloader` and a boot-loop guard that falls back to the bootloader.
+category: OpenThread Examples
+quality: experimental
+
+component:
+  - id: sl_main
+  - id: ot_stack_ftd
+  - id: ot_cli_source
+  - id: ot_crash_handler
+  - id: iostream_usart
+    instance:
+      - vcom
+  - id: bootloader_interface
+  - id: clock_manager
+  - id: ot_reset_utils
+  - id: toolchain_gcc_lto
+    condition: [toolchain_gcc]
+  - id: toolchain_llvm_lto
+    condition: [toolchain_llvm]
+
+include:
+  - path: .
+    file_list:
+      - path: app.h
+
+source:
+  - path: app.c
+
+define:
+  - name: OPENTHREAD_CONFIG_PLATFORM_BOOTLOADER_MODE_ENABLE
+    value: 1
+
+configuration:
+  - name: SL_BOARD_ENABLE_VCOM
+    value: 1
+  - name: SL_MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
+    value: 1
+  - name: SL_MBEDTLS_KEY_EXCHANGE_PSK_ENABLED
+    value: 1
+  - name: SL_IOSTREAM_USART_VCOM_RX_BUFFER_SIZE
+    value: 256
+  - name: SL_IOSTREAM_USART_VCOM_BAUDRATE
+    value: 115200
+  - name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE
+    value: usartHwFlowControlNone
+  - name: SL_STACK_SIZE
+    value: 6144
+  - name: SL_MAIN_START_TASK_STACK_SIZE_BYTES
+    value: 5120
+  - name: SL_OPENTHREAD_STACK_TASK_MEM_SIZE
+    value: 7168
+  - name: CIRCULAR_QUEUE_LEN_MAX
+    value: 16

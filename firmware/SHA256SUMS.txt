@@ -1,0 +1,2 @@
+46a0c4420492d8537e136611f915aa4b6376f6bdf6ac47652fb25d3959c3425f *nspanel_ot_ftd_v2_flash.gbl
+99321f7a662b2d8a2cdcb98c114640eee407fb524b5553bc2e1bf85e2cf611f7 *nspanel_probe_flash.gbl
