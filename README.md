@@ -2,6 +2,8 @@
 
 🇵🇱 **Wersja polska: [README.pl.md](README.pl.md)**
 
+⬇️ **Download: [nspanel-120-pro-thread-kit-v1.0.0.zip](https://github.com/Jabol86/nspanel-120-pro-thread-kit/raw/main/download/nspanel-120-pro-thread-kit-v1.0.0.zip)**
+
 This is a variant of **[pnaklicki/nspanel-pro-thread-kit](https://github.com/pnaklicki/nspanel-pro-thread-kit)** (by pnaklicki, MIT license),
 adapted for the **Sonoff NSPanel Pro 120**. It turns the panel's built-in radio (Silicon Labs EFR32MG21) from a Zigbee radio into a
 **Thread router** (OpenThread FTD) that extends your existing Thread network.
@@ -62,8 +64,7 @@ the safety checks (Gecko Bootloader v1.12 and `NSPROBE OK RX=PD0 TX=PD1` are req
 
 ## Usage
 
-Download the ready package `nspanel-120-pro-thread-kit-<version>.zip` from
-[Releases](https://github.com/Jabol86/nspanel-120-pro-thread-kit/releases/latest) and unpack it.
+Download the ready package **[nspanel-120-pro-thread-kit-v1.0.0.zip](https://github.com/Jabol86/nspanel-120-pro-thread-kit/raw/main/download/nspanel-120-pro-thread-kit-v1.0.0.zip)** (also in the `download/` folder) and unpack it.
 Open a terminal in the unpacked folder (Windows: PowerShell). Connect to the panel first:
 
 ```
