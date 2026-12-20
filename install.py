@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""NSPanel Pro Gen1 -> Thread router (OpenThread) + MQTT sensors.   Details: README.md
+"""NSPanel Pro 120 (variant of the Gen1 kit) -> Thread router (OpenThread).   Details: README.md, README.original.md
+
+This variant expects the radio to be used by a Termux Zigbee bridge (bridge-cube, ember adapter, runit service
+"cube") instead of the stock Sonoff stack. The Sensors stage is not available in this variant.
 
 Usage (Windows, Linux, macOS; needs adb and Python 3.11+):
   python install.py --panel-ip <panel IP> --stage Check
   ... --stage Probe      pin probe (cannot brick the radio, but REPLACES the factory Zigbee firmware)
   ... --stage Flash      flash the Thread firmware (only after a successful probe!)
   ... --stage Join       join the Thread network (needs the dataset TLV)
-  ... --stage Sensors    light / proximity / status sensors over MQTT
-  ... --stage All        everything in order, asking before each stage
+  ... --stage Status     show the Thread state of the radio (changes nothing)
+  ... --stage Sensors    NOT available in this NSPanel Pro 120 variant
+  ... --stage All        Check, Probe, Flash and Join in order, asking before each stage
 
 No personal data (IPs, keys, passwords) is stored in this package. You enter everything yourself, at run time.
 
@@ -28,10 +32,11 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent
 VENV = KIT / ".venv"
 PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-STAGES = ["Check", "Probe", "Flash", "Join", "Sensors", "All"]
+STAGES = ["Check", "Probe", "Flash", "Join", "Status", "Sensors", "All"]
 REMOTE_TMP = "/data/local/tmp"
 TOOLS_APP = "com.seaky.nspanelpro.tools"
 SENSOR_DIR = "/data/local/nspanel_light"
+CUBE_SV = "/data/data/com.termux/files/usr/var/service/cube"
 
 ADB = ""          # "<ip>:5555", set in main()
 PANEL_IP = ""
@@ -133,6 +138,10 @@ def ensure_tools():
 def connect_panel():
     if not shutil.which("adb"):
         die("adb not found in PATH (Android platform-tools)")
+    # Start the adb server without pipes: on Windows a server started from a captured adb call inherits the
+    # pipes and the installer then waits for ever.
+    subprocess.run(["adb", "start-server"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
     for _ in range(5):
         _run(["adb", "connect", ADB])
         time.sleep(2)
@@ -188,6 +197,13 @@ def prepare_bridge():
     # Sonoff Zigbee daemon. If the app is already removed (debloated panel), the command just reports an error.
     adb_sh(f"pm disable-user --user 0 {TOOLS_APP}")
     adb_su(f"sh {REMOTE_TMP}/stop_sonoff_now.sh")
+    adb_push(KIT / "panel" / "stop_cube_now.sh", f"{REMOTE_TMP}/stop_cube_now.sh")
+    out = adb_su(f"sh {REMOTE_TMP}/stop_cube_now.sh")
+    say(out)
+    held = out.split("--- ttyS5 holders (should be empty):")[-1].replace("--- end", "").strip()
+    if held:
+        adb_su(f"rm -f {REMOTE_TMP}/stop_cube_now.sh")
+        die("something still holds /dev/ttyS5 (see above) - nothing was sent to the radio. Stop it and try again.")
     # If the sensor/status daemon is installed, keep it away from the radio port while we talk to the radio.
     # The file is removed again only after the Thread firmware is confirmed running (see release_uart).
     if adb_su(f"[ -d {SENSOR_DIR} ] && touch {SENSOR_DIR}/no_uart && echo held").endswith("held"):
@@ -221,7 +237,7 @@ def cleanup_panel(release=False):
     adb_su(f"sh {REMOTE_TMP}/kill_bridge.sh")
     stop_bridges()
     # separate call: kill_bridge.sh kills every shell whose command line mentions "bridge.sh", including a shell running both
-    adb_su(f"rm -f {REMOTE_TMP}/bridge.sh {REMOTE_TMP}/kill_bridge.sh {REMOTE_TMP}/stop_sonoff_now.sh")
+    adb_su(f"rm -f {REMOTE_TMP}/bridge.sh {REMOTE_TMP}/kill_bridge.sh {REMOTE_TMP}/stop_sonoff_now.sh {REMOTE_TMP}/stop_cube_now.sh")
     if release:
         release_uart()
 
@@ -229,7 +245,7 @@ def cleanup_panel(release=False):
 def recover_hint():
     return ("Nothing was uploaded, so the factory firmware is still on the radio. To get Zigbee back, power the panel "
             "off and on (a software reboot does not reset the radio, it has no reset line)"
-            f" and, if the NSPanel Pro Tools app is installed, re-enable it: adb -s {ADB} shell pm enable {TOOLS_APP}")
+            ". The Termux Zigbee bridge (cube) starts again on its own after that power cycle.")
 
 
 # ------------------------------------------------------------------ stages
@@ -244,9 +260,17 @@ def stage_check():
     if not re.search(r"/dev/ttyS5$", adb_sh("ls /dev/ttyS5 2>&1"), re.M):
         die("/dev/ttyS5 not found - this does not look like an NSPanel Pro Gen1")
     say("Radio port      : /dev/ttyS5 OK")
-    if not re.search(r"run\.sh$", adb_su("ls /vendor/bin/siliconlabs_host/run.sh 2>&1"), re.M):
-        die("/vendor/bin/siliconlabs_host/run.sh not found - Sonoff stack not found, wrong hardware")
-    say("Sonoff stack    : found")
+    for applet in ("stty", "nc"):
+        if "applet not found" in adb_sh(f"busybox {applet} --help 2>&1 | head -3"):
+            die(f"busybox has no '{applet}' applet - the radio bridge cannot work on this panel")
+    say("busybox         : stty / nc present")
+    if adb_su(f"[ -d {CUBE_SV} ] && echo yes").endswith("yes"):
+        say("Zigbee bridge   : Termux service 'cube' found (it will be stopped in Probe, disabled in Flash)")
+    else:
+        say("Zigbee bridge   : Termux service 'cube' NOT found", "yellow")
+    holders = adb_su("for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q ttyS5 && "
+                     "echo \"${p#/proc/} $(cat $p/cmdline | tr \"\\0\" \" \")\"; done")
+    say("ttyS5 used by   : " + (holders or "(nobody)"))
     m = re.search(r"\d+", adb_sh("dumpsys sensorservice | grep -c 'Light sensor: last'"))
     visible = bool(m) and int(m.group()) >= 1
     say("Light sensor in Android: " + ("visible" if visible else
@@ -260,7 +284,7 @@ def stage_probe():
     ensure_tools()
     connect_panel()
     confirm_typed("PROBE",
-        "The probe stops the panel's Zigbee (stock tools app + Sonoff daemon) and puts the radio into bootloader mode.\n"
+        "The probe stops the panel's Zigbee (Termux bridge-cube, until reboot) and puts the radio into bootloader mode.\n"
         "If the bootloader is compatible, the probe firmware is uploaded: this REPLACES the factory Zigbee firmware of\n"
         "the radio, which is NOT included in this kit. After that, Zigbee on this panel is gone; the next step is Flash.\n"
         "The probe itself cannot brick the radio: it always returns to the bootloader.")
@@ -297,7 +321,7 @@ def stage_flash():
     ensure_tools()
     connect_panel()
     confirm_typed("FLASH",
-        "This flashes the OpenThread firmware to the MG21 radio. Do it only after a successful probe, on a Gen1 panel.\n"
+        "This flashes the OpenThread firmware to the MG21 radio. Do it only after a successful probe.\n"
         "A power loss during flashing may require flashing again.")
     prepare_bridge()
     menu = run_py("xm.py", "menu")
@@ -316,10 +340,10 @@ def stage_flash():
         cleanup_panel()
         die("the radio does not answer as OpenThread after flashing. Run --stage Flash again.")
     say("Firmware is running (OpenThread CLI answers).", "green")
-    say("Permanently disabling the Sonoff Zigbee daemon (backup: run.sh.nspanel-orig)...")
-    adb_push(KIT / "panel" / "disable_sonoff_zstack.sh", f"{REMOTE_TMP}/disable_sonoff_zstack.sh")
-    say(adb_su(f"sh {REMOTE_TMP}/disable_sonoff_zstack.sh"))
-    adb_su(f"rm -f {REMOTE_TMP}/disable_sonoff_zstack.sh")
+    say("Disabling the Termux Zigbee bridge at boot (undo: panel/restore_cube.sh)...")
+    adb_push(KIT / "panel" / "disable_cube.sh", f"{REMOTE_TMP}/disable_cube.sh")
+    say(adb_su(f"sh {REMOTE_TMP}/disable_cube.sh"))
+    adb_su(f"rm -f {REMOTE_TMP}/disable_cube.sh")
     cleanup_panel(release=True)
     say("Next step: --stage Join")
 
@@ -355,8 +379,19 @@ def stage_join():
     cleanup_panel(release=True)
 
 
+def stage_status():
+    step("Thread status (changes nothing)")
+    ensure_tools()
+    connect_panel()
+    prepare_bridge()
+    run_py("cli.py", "state", "nspguard", "txpower", "channel", "rloc16", "neighbor table", "router table",
+           "counters mac")
+    cleanup_panel(release=True)
+
+
 def stage_sensors():
     step("MQTT sensors (light, proximity, status)")
+    die("the Sensors stage is not available in the NSPanel Pro 120 variant (it relies on the Sonoff run.sh)")
     connect_panel()
     if not re.match(r"[1-9]", adb_su('grep -c "disabled for OpenThread" /vendor/bin/siliconlabs_host/run.sh')):
         die("the Sonoff daemon must be disabled first (this happens in --stage Flash)")
@@ -404,7 +439,7 @@ def stage_sensors():
 
 def main():
     global ADB, PANEL_IP
-    ap = argparse.ArgumentParser(description="NSPanel Pro Gen1: Thread router + MQTT sensors installer")
+    ap = argparse.ArgumentParser(description="NSPanel Pro 120: Thread router installer (variant of the Gen1 kit)")
     ap.add_argument("--panel-ip", required=True, help="IP address (or name) of the panel")
     ap.add_argument("--stage", default="Check", type=lambda s: next((x for x in STAGES if x.lower() == s.lower()), s),
                     choices=STAGES, help="stage to run (default: Check)")
@@ -413,10 +448,10 @@ def main():
     if not re.fullmatch(r"[A-Za-z0-9._-]+", PANEL_IP):
         die("invalid panel address")
     ADB = f"{PANEL_IP}:5555"
-    stages = {"Check": stage_check, "Probe": stage_probe, "Flash": stage_flash, "Join": stage_join, "Sensors": stage_sensors}
+    stages = {"Check": stage_check, "Probe": stage_probe, "Flash": stage_flash, "Join": stage_join, "Status": stage_status, "Sensors": stage_sensors}
     try:
         if args.stage == "All":
-            for s in ("Check", "Probe", "Flash", "Join", "Sensors"):
+            for s in ("Check", "Probe", "Flash", "Join"):
                 stages[s]()
         else:
             stages[args.stage]()
