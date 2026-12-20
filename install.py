@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NSPanel Pro 120 (variant of the Gen1 kit) -> Thread router (OpenThread).   Details: README.md, README.original.md
+"""NSPanel Pro 120 (variant of the Gen1 kit) -> Thread router (OpenThread).   Details: README.md
 
 This variant expects the radio to be used by a Termux Zigbee bridge (bridge-cube, ember adapter, runit service
 "cube") instead of the stock Sonoff stack. The Sensors stage is not available in this variant.

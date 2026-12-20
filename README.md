@@ -7,7 +7,7 @@ adapted for the **Sonoff NSPanel Pro 120**. It turns the panel's built-in radio 
 **Thread router** (OpenThread FTD) that extends your existing Thread network.
 
 All the credit for the firmware, the radio tools and the method goes to the original author. This variant only changes the
-Android-side steps. The original documentation is kept in [README.original.md](README.original.md): read it, its warnings apply here too.
+Android-side steps. Firmware build instructions and the Gen1 details are in the [original repository](https://github.com/pnaklicki/nspanel-pro-thread-kit).
 
 > **This is a Thread router, not a Thread border router and not a Matter device.** The panel joins your existing Thread network
 > (it needs a border router, for example the OpenThread Border Router add-on in Home Assistant) and relays traffic for other Thread devices.
@@ -113,5 +113,6 @@ It contains your network key: paste it only into the installer, never into chats
 
 MIT License, see `LICENSE`. Original work © 2026 pnaklicki: https://github.com/pnaklicki/nspanel-pro-thread-kit.
 The compiled firmware is built from components with their own licenses (Silicon Labs Simplicity SDK, OpenThread, Nabu Casa's
-silabs-firmware-builder and watchdog extension); see `README.original.md`.
+silabs-firmware-builder and watchdog extension). Those are not covered by the MIT license; if you redistribute the firmware, follow their terms.
+The firmware sources and build manifests are in `source/`.
 Not affiliated with Sonoff/ITEAD, Silicon Labs, Nabu Casa or SMLIGHT.
