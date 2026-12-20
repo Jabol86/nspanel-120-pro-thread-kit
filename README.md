@@ -15,6 +15,10 @@ Android-side steps. Firmware build instructions and the Gen1 details are in the 
 
 ## ⚠️ Warning
 
+> **Disclaimer: you use this at your own risk.** The author of this repository is not responsible for any damage,
+> including a bricked radio or panel, lost data, a lost warranty, a broken network or any other harm to your devices.
+> Everything here is provided "as is", without any warranty.
+
 - **Experimental. Tested on one NSPanel Pro 120 only.** Written with AI help (Claude, Anthropic). No warranty, use at your own risk.
 - **Zigbee on the panel stops working for good.** The Zigbee firmware of the radio is overwritten in the `Probe` stage and is not included.
 - You can brick the radio if something goes wrong. Read the code before running it.

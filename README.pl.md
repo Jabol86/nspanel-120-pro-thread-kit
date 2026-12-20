@@ -15,6 +15,10 @@ Instrukcja budowania firmware i szczegóły dotyczące Gen1 są w [oryginalnym r
 
 ## ⚠️ Ostrzeżenie
 
+> **Zastrzeżenie: robisz to na własne ryzyko.** Autor tego repozytorium nie ponosi odpowiedzialności za jakiekolwiek uszkodzenia,
+> w tym „zbrickowanie” (trwałe uszkodzenie) radia lub panelu, utratę danych, utratę gwarancji, awarię sieci ani inne szkody
+> w Twoich urządzeniach. Wszystko udostępniane jest „tak jak jest”, bez żadnej gwarancji.
+
 - **Eksperymentalne. Przetestowane tylko na jednym NSPanel Pro 120.** Napisane z pomocą AI (Claude, Anthropic). Bez gwarancji, na własne ryzyko.
 - **Zigbee na panelu przestaje działać na stałe.** Firmware Zigbee radia jest nadpisywany w etapie `Probe` i nie ma go w paczce.
 - Przy błędzie można uszkodzić radio. Przeczytaj kod, zanim go uruchomisz.
