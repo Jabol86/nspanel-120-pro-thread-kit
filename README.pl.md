@@ -2,8 +2,6 @@
 
 🇬🇧 **English version: [README.md](README.md)**
 
-⬇️ **Pobierz: [nspanel-120-pro-thread-kit-v1.0.0.zip](https://github.com/Jabol86/nspanel-120-pro-thread-kit/raw/main/download/nspanel-120-pro-thread-kit-v1.0.0.zip)**
-
 To wariant projektu **[pnaklicki/nspanel-pro-thread-kit](https://github.com/pnaklicki/nspanel-pro-thread-kit)** (autor: pnaklicki, licencja MIT),
 dopasowany do **Sonoff NSPanel Pro 120**. Zmienia wbudowane radio panelu (Silicon Labs EFR32MG21) z Zigbee na **router Thread**
 (OpenThread FTD), który rozszerza Twoją istniejącą sieć Thread.
@@ -68,7 +66,7 @@ zabezpieczenia (wymagany Gecko Bootloader v1.12 i wynik `NSPROBE OK RX=PD0 TX=PD
 1. Zainstaluj **Python 3.12**: `winget install -e --id Python.Python.3.12` (albo instalator z python.org z zaznaczonym „Add python.exe to PATH”).
    Zamknij i otwórz PowerShell ponownie, potem sprawdź: `python --version`.
 2. Zainstaluj **adb** (Android platform-tools) i dodaj go do PATH.
-3. Pobierz gotową paczkę **[nspanel-120-pro-thread-kit-v1.0.0.zip](https://github.com/Jabol86/nspanel-120-pro-thread-kit/raw/main/download/nspanel-120-pro-thread-kit-v1.0.0.zip)** (jest też w folderze `download/`) i rozpakuj ją, np. do `C:\nspanel-120-pro-thread-kit`.
+3. Pobierz to repozytorium (zielony przycisk **Code → Download ZIP** albo `git clone`) i rozpakuj je, np. do `C:\nspanel-120-pro-thread-kit`.
 4. Sprawdź adres IP panelu (w routerze albo przez `adb devices`, jeśli już się z nim łączyłeś).
 
 ### 1. Połączenie z panelem
