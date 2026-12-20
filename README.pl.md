@@ -62,7 +62,8 @@ zabezpieczenia (wymagany Gecko Bootloader v1.12 i wynik `NSPROBE OK RX=PD0 TX=PD
 1. Zainstaluj **Python 3.12**: `winget install -e --id Python.Python.3.12` (albo instalator z python.org z zaznaczonym „Add python.exe to PATH”).
    Zamknij i otwórz PowerShell ponownie, potem sprawdź: `python --version`.
 2. Zainstaluj **adb** (Android platform-tools) i dodaj go do PATH.
-3. Pobierz to repo (zielony przycisk **Code → Download ZIP**) i rozpakuj je, np. do `C:\nspanel-120-pro-thread-kit`.
+3. Pobierz gotową paczkę `nspanel-120-pro-thread-kit-<wersja>.zip` z zakładki
+   [Releases](https://github.com/Jabol86/nspanel-120-pro-thread-kit/releases/latest) i rozpakuj ją, np. do `C:\nspanel-120-pro-thread-kit`.
 4. Sprawdź adres IP panelu (w routerze albo przez `adb devices`, jeśli już się z nim łączyłeś).
 
 ### 1. Połączenie z panelem

@@ -58,7 +58,9 @@ the safety checks (Gecko Bootloader v1.12 and `NSPROBE OK RX=PD0 TX=PD1` are req
 
 ## Usage
 
-Open a terminal in this folder (Windows: PowerShell). Connect to the panel first:
+Download the ready package `nspanel-120-pro-thread-kit-<version>.zip` from
+[Releases](https://github.com/Jabol86/nspanel-120-pro-thread-kit/releases/latest) and unpack it.
+Open a terminal in the unpacked folder (Windows: PowerShell). Connect to the panel first:
 
 ```
 adb start-server
